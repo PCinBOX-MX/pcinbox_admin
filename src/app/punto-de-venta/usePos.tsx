@@ -917,6 +917,17 @@ type QuoteManualImport = {
   upc?: string | null;
   quantity: number;
   unitPrice: number;
+  /** "service": servicio sin catálogo; trae `service` con equipo, falla y garantía. */
+  manualKind?: "product" | "service";
+  service?: {
+    serviceType: string;
+    equipment: PosServiceIntake["equipment"];
+    failureOrRequestedService: string;
+    technicalObservationsOnReceipt: string;
+    warrantyMode: "months" | "none" | "service_center";
+    warrantyMonths: number | null;
+    warrantyUnit: "months" | "years" | null;
+  } | null;
 };
 
 type QuoteAssemblyImport = {
@@ -1194,6 +1205,8 @@ function quoteFreshnessKey(
       it.quantity,
       it.unitPrice,
       it.upc || null,
+      it.manualKind || "product",
+      it.service ? JSON.stringify(it.service) : null,
     ]),
     assembly: payload.assembly
       ? [payload.assembly.unitPrice, payload.assembly.quantity]
@@ -1249,6 +1262,47 @@ function unavailableToCartLine(
     costSourceProductId: POS_COST_PROVIDER_IDS.has(Number(item.providerId))
       ? item.idProduct
       : null,
+  };
+}
+
+/** Servicio sin catálogo de la cotización, completo para poder cobrarlo en el POS. */
+function quotedServiceLine(input: {
+  key: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  service: NonNullable<QuoteManualImport["service"]>;
+}): PosCartLine {
+  const quantity = Math.max(1, Math.round(input.quantity));
+  const { service } = input;
+  return {
+    key: input.key,
+    productId: 0,
+    name: input.name,
+    sku: null,
+    upc: null,
+    unitPrice: roundMoney(input.unitPrice),
+    quantity,
+    discountPct: 0,
+    branchId: null,
+    branchLabel: "Servicio adicional",
+    stockBranch: 999999,
+    stocksByBranch: [],
+    imageUrl: null,
+    requiresSerial: false,
+    warrantyMode: service.warrantyMode,
+    warrantyMonths: service.warrantyMode === "months" ? service.warrantyMonths : null,
+    warrantyUnit: service.warrantyMode === "months" ? service.warrantyUnit || "months" : null,
+    serials: [],
+    isManual: true,
+    manualKind: "service",
+    serviceIntake: {
+      serviceType: service.serviceType || input.name,
+      equipment: service.equipment.map((row) => ({ ...row })),
+      failureOrRequestedService: service.failureOrRequestedService,
+      technicalObservationsOnReceipt: service.technicalObservationsOnReceipt,
+    },
+    quotePriceLocked: true,
   };
 }
 
@@ -3297,14 +3351,22 @@ export default function usePos() {
       const notAdded = unavailable.filter((it) => !addedKeys.has(it.key));
       const extraUnits = extras.reduce((sum, line) => sum + line.item.quantity, 0);
       const quotedLines = (payload.manualItems || []).map((item, index) =>
-        quotedCaptureLine({
-          key: `quote-manual-${stamp}-${index}`,
-          name: item.name,
-          upc: item.upc || null,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          branchLabel: "Captura manual",
-        }),
+        item.manualKind === "service" && item.service
+          ? quotedServiceLine({
+              key: `quote-service-${stamp}-${index}`,
+              name: item.name,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              service: item.service,
+            })
+          : quotedCaptureLine({
+              key: `quote-manual-${stamp}-${index}`,
+              name: item.name,
+              upc: item.upc || null,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              branchLabel: "Captura manual",
+            }),
       );
       const equipos = Math.min(
         999,
@@ -3429,7 +3491,7 @@ export default function usePos() {
           ? `${extraLines.length} entraron como captura manual`
           : "",
         quotedLines.length
-          ? `${quotedLines.length} de la cotización (sin catálogo o ensamble)`
+          ? `${quotedLines.length} de la cotización (sin catálogo, servicios o ensamble)`
           : "",
         (payload.equipmentCount || 1) > 1
           ? `cantidades de ${payload.equipmentCount} equipos`

@@ -32,6 +32,7 @@ import {
   CreditCard,
   Landmark,
   Truck,
+  Pencil,
 } from "lucide-react";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
@@ -47,6 +48,7 @@ import {
   POS_PHONE_LADAS,
   PosCashMovementType,
   PosPaymentMethod,
+  PosCartLine,
   PosProductHit,
   PosSaleStatus,
   PosServiceIntake,
@@ -363,240 +365,6 @@ function conditionUiFromStored(cond: string): {
   return { preset: "Otro", other: c };
 }
 
-function emptyServiceEquipmentRow(): PosServiceIntake["equipment"][number] {
-  return {
-    quantity: 1,
-    description: "",
-    serialNumber: "",
-    physicalCondition: POS_PHYSICAL_CONDITION_PRESETS[0],
-  };
-}
-
-/** Editor de intake de taller dentro de una línea del carrito. */
-function CartServiceIntakeEditor({
-  lineKey,
-  intake,
-  onChange,
-}: {
-  lineKey: string;
-  intake: PosServiceIntake | null | undefined;
-  onChange: (next: PosServiceIntake) => void;
-}) {
-  const equipment =
-    intake?.equipment?.length ? intake.equipment : [emptyServiceEquipmentRow()];
-  const serviceType = String(intake?.serviceType || "").trim() || "Servicio";
-  const failure = String(intake?.failureOrRequestedService || "");
-  const techObs = String(intake?.technicalObservationsOnReceipt || "");
-
-  const commit = (
-    patch: Partial<PosServiceIntake> & {
-      equipment?: PosServiceIntake["equipment"];
-    },
-  ) => {
-    onChange({
-      serviceType,
-      equipment,
-      failureOrRequestedService: failure,
-      technicalObservationsOnReceipt: techObs,
-      ...patch,
-    });
-  };
-
-  const patchEquip = (
-    index: number,
-    patch: Partial<PosServiceIntake["equipment"][number]>,
-  ) => {
-    commit({
-      equipment: equipment.map((row, i) =>
-        i === index ? { ...row, ...patch } : row,
-      ),
-    });
-  };
-
-  return (
-    <div className={`${styles.serviceIntakeBlock} ${styles.cartServiceIntake}`}>
-      <div className={styles.serviceIntakeHead}>
-        <strong>Datos del Equipo y/o componente</strong>
-        <span>Puedes agregar, editar o quitar filas antes de cobrar.</span>
-      </div>
-      <div className={styles.equipTableWrap}>
-        <table className={styles.equipTable}>
-          <thead>
-            <tr>
-              <th style={{ width: 64 }}>Cant.</th>
-              <th>Descripción / Marca / Modelo</th>
-              <th style={{ width: 120 }}>Nº serie</th>
-              <th style={{ width: 150 }}>Estado físico</th>
-              <th style={{ width: 40 }} aria-label="Quitar" />
-            </tr>
-          </thead>
-          <tbody>
-            {equipment.map((row, idx) => {
-              const condUi = conditionUiFromStored(row.physicalCondition);
-              return (
-                <tr key={`${lineKey}-eq-${idx}`}>
-                  <td>
-                    <EquipQtyField
-                      value={row.quantity}
-                      onCommit={(n) => patchEquip(idx, { quantity: n })}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={row.description}
-                      onChange={(e) =>
-                        patchEquip(idx, { description: e.target.value })
-                      }
-                      placeholder="Ej. Laptop HP Pavilion 15"
-                      sx={fieldSx}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={row.serialNumber}
-                      onChange={(e) =>
-                        patchEquip(idx, { serialNumber: e.target.value })
-                      }
-                      placeholder="Opcional"
-                      sx={fieldSx}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      select
-                      size="small"
-                      fullWidth
-                      value={condUi.preset}
-                      onChange={(e) => {
-                        const preset = e.target.value;
-                        if (preset === "Otro") {
-                          patchEquip(idx, {
-                            physicalCondition: condUi.other || "",
-                          });
-                          return;
-                        }
-                        patchEquip(idx, { physicalCondition: preset });
-                      }}
-                      sx={fieldSx}
-                    >
-                      {POS_PHYSICAL_CONDITION_PRESETS.map((opt) => (
-                        <MenuItem key={opt} value={opt}>
-                          {opt}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                    {condUi.preset === "Otro" ? (
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={condUi.other}
-                        onChange={(e) =>
-                          patchEquip(idx, {
-                            physicalCondition: e.target.value,
-                          })
-                        }
-                        placeholder="Describe el estado…"
-                        sx={{ ...fieldSx, mt: 0.75 }}
-                      />
-                    ) : null}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className={styles.equipRowRemove}
-                      disabled={equipment.length <= 1}
-                      onClick={() => {
-                        if (equipment.length <= 1) return;
-                        commit({
-                          equipment: equipment.filter((_, i) => i !== idx),
-                        });
-                      }}
-                      aria-label="Quitar fila"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <button
-        type="button"
-        className={styles.equipAddRowBtn}
-        onClick={() =>
-          commit({
-            equipment: [...equipment, emptyServiceEquipmentRow()],
-          })
-        }
-      >
-        <Plus size={14} style={{ display: "inline", marginRight: 4 }} />
-        Agregar fila
-      </button>
-      <div className={styles.serviceTextField}>
-        <label
-          className={`${styles.serviceFieldLabel} ${styles.serviceFieldLabelRequired}`}
-          htmlFor={`cart-service-failure-${lineKey}`}
-        >
-          Falla o Servicio solicitado
-        </label>
-        <TextField
-          id={`cart-service-failure-${lineKey}`}
-          fullWidth
-          size="small"
-          value={failure}
-          onChange={(e) =>
-            commit({ failureOrRequestedService: e.target.value })
-          }
-          placeholder="Describe la falla o el servicio…"
-          multiline
-          minRows={2}
-          maxRows={8}
-          sx={{
-            ...fieldSx,
-            "& .MuiInputBase-root": {
-              alignItems: "flex-start",
-              backgroundColor: "#fff",
-            },
-          }}
-        />
-      </div>
-      <div className={styles.serviceTextField}>
-        <label
-          className={styles.serviceFieldLabel}
-          htmlFor={`cart-service-obs-${lineKey}`}
-        >
-          Observaciones Técnicas al Recibir
-        </label>
-        <TextField
-          id={`cart-service-obs-${lineKey}`}
-          fullWidth
-          size="small"
-          value={techObs}
-          onChange={(e) =>
-            commit({ technicalObservationsOnReceipt: e.target.value })
-          }
-          placeholder="Opcional"
-          multiline
-          minRows={2}
-          maxRows={6}
-          sx={{
-            ...fieldSx,
-            "& .MuiInputBase-root": {
-              alignItems: "flex-start",
-              backgroundColor: "#fff",
-            },
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
 export default function PuntoDeVentaPage() {
   const { can, hydrated } = usePermissions();
@@ -612,6 +380,8 @@ export default function PuntoDeVentaPage() {
   >("quote");
   const importTabChosenRef = useRef(false);
   const [manualOpen, setManualOpen] = useState(false);
+  /** Key de la línea de servicio del carrito que se está editando (null = alta nueva). */
+  const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [manualKind, setManualKind] = useState<"product" | "service">(
     "product",
   );
@@ -785,6 +555,7 @@ export default function PuntoDeVentaPage() {
   ]);
 
   const resetManualForm = () => {
+    setEditingLineKey(null);
     setManualKind("product");
     setManualServiceType(POS_SERVICE_TYPE_PRESETS[0]);
     setManualName("");
@@ -825,7 +596,99 @@ export default function PuntoDeVentaPage() {
     };
   };
 
+  const startEditService = (line: PosCartLine) => {
+    const intake = line.serviceIntake;
+    const storedType = String(intake?.serviceType || "");
+    const isPreset = (POS_SERVICE_TYPE_PRESETS as readonly string[]).includes(
+      storedType,
+    );
+    setEditingLineKey(line.key);
+    setManualKind("service");
+    setManualServiceType(isPreset ? storedType : "Otro");
+    setManualName(isPreset && storedType !== "Otro" ? "" : line.name);
+    setManualPrice(String(line.unitPrice ?? ""));
+    setManualQty(String(line.quantity || 1));
+    setManualUpc("");
+    setManualEquipRows(
+      intake?.equipment?.length
+        ? intake.equipment.map((eq) => {
+            const cond = conditionUiFromStored(eq.physicalCondition);
+            return {
+              key: newManualEquipRow().key + Math.random().toString(36).slice(2, 5),
+              quantity: String(eq.quantity || 1),
+              description: eq.description || "",
+              serialNumber: eq.serialNumber || "",
+              conditionPreset: cond.preset,
+              conditionOther: cond.other,
+            };
+          })
+        : [newManualEquipRow()],
+    );
+    setManualFailure(intake?.failureOrRequestedService || "");
+    setManualTechObs(intake?.technicalObservationsOnReceipt || "");
+    const wm = line.warrantyMode;
+    setManualWarranty({
+      choice:
+        wm === "none" || wm === "service_center"
+          ? wm
+          : wm === "months"
+            ? line.warrantyUnit === "years"
+              ? "years"
+              : "months"
+            : "",
+      amount:
+        wm === "months" && Number(line.warrantyMonths) > 0
+          ? Number(line.warrantyMonths)
+          : "",
+    });
+    setManualOpen(true);
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`.${styles.manualBox}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+
+  const cancelEditService = () => {
+    resetManualForm();
+    setManualOpen(false);
+  };
+
+  const saveEditedService = () => {
+    if (!editingLineKey) return;
+    const price = Number(String(manualPrice || "").trim());
+    const qty = parseInt(manualQty, 10);
+    const resolvedName =
+      manualServiceType === "Otro" ? manualName.trim() : manualServiceType;
+    const warrantyPayload = catalogWarrantyToPayload(
+      manualWarranty,
+      manualWarrantyOpts,
+    );
+    const warrantyMode =
+      warrantyPayload?.warrantyMode ||
+      (manualWarranty.choice === "years" || manualWarranty.choice === "months"
+        ? "months"
+        : manualWarranty.choice) ||
+      null;
+    pos.updateLine(editingLineKey, {
+      name: resolvedName,
+      unitPrice: price,
+      quantity: Number.isFinite(qty) && qty >= 1 ? qty : 1,
+      warrantyMode: warrantyMode as PosCartLine["warrantyMode"],
+      warrantyMonths: warrantyPayload?.warrantyMonths ?? null,
+      warrantyUnit:
+        (warrantyPayload?.warrantyUnit as "months" | "years" | null) || null,
+      serviceIntake: buildServiceIntake(),
+    });
+    resetManualForm();
+    setManualOpen(false);
+  };
+
   const submitManual = () => {
+    if (editingLineKey) {
+      saveEditedService();
+      return;
+    }
     const priceRaw = String(manualPrice || "").trim();
     const price = Number(priceRaw);
     const qty = parseInt(manualQty, 10);
@@ -1271,7 +1134,10 @@ export default function PuntoDeVentaPage() {
                   <button
                     type="button"
                     className={styles.secondaryBtn}
-                    onClick={() => setManualOpen((v) => !v)}
+                    onClick={() => {
+                      if (manualOpen && editingLineKey) resetManualForm();
+                      setManualOpen((v) => !v);
+                    }}
                   >
                     <PenLine size={14} />
                     {manualOpen ? "Cerrar captura manual" : "Agregar sin catálogo"}
@@ -1620,11 +1486,12 @@ export default function PuntoDeVentaPage() {
                 {manualOpen ? (
                   <div className={styles.manualBox}>
                     <div className={styles.manualHead}>
-                      <strong>Captura sin catálogo</strong>
+                      <strong>{editingLineKey ? "Editar servicio" : "Captura sin catálogo"}</strong>
                       <span>
                         Producto o servicio adicional. No descuenta inventario.
                       </span>
                     </div>
+                    {editingLineKey ? null : (
                     <div className={styles.manualKindToggle} role="tablist">
                       <button
                         type="button"
@@ -1653,6 +1520,7 @@ export default function PuntoDeVentaPage() {
                         Servicio adicional
                       </button>
                     </div>
+                    )}
                     <div className={styles.manualGrid}>
                       {manualKind === "service" ? (
                         <TextField
@@ -1967,10 +1835,22 @@ export default function PuntoDeVentaPage() {
                         size={14}
                         style={{ display: "inline", marginRight: 4 }}
                       />
-                      {manualKind === "service"
-                        ? "Agregar servicio"
-                        : "Agregar producto"}
+                      {editingLineKey
+                        ? "Guardar cambios"
+                        : manualKind === "service"
+                          ? "Agregar servicio"
+                          : "Agregar producto"}
                     </button>
+                    {editingLineKey ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={cancelEditService}
+                        style={{ marginLeft: 8 }}
+                      >
+                        Cancelar
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
                 <div className={styles.searchBlock}>
@@ -2467,15 +2347,52 @@ export default function PuntoDeVentaPage() {
                           </button>
                         </div>
                         {line.isManual && line.manualKind === "service" ? (
-                          <CartServiceIntakeEditor
-                            lineKey={line.key}
-                            intake={line.serviceIntake}
-                            onChange={(next) =>
-                              pos.updateLine(line.key, {
-                                serviceIntake: next,
-                              })
-                            }
-                          />
+                          <div className={styles.cartServiceSummary}>
+                            <div className={styles.cartServiceSummaryHead}>
+                              <strong>
+                                {line.serviceIntake?.serviceType || "Servicio"}
+                              </strong>
+                              <button
+                                type="button"
+                                className={styles.secondaryBtn}
+                                onClick={() => startEditService(line)}
+                              >
+                                <Pencil
+                                  size={14}
+                                  style={{ display: "inline", marginRight: 4 }}
+                                />
+                                Editar
+                              </button>
+                            </div>
+                            {(line.serviceIntake?.equipment || []).map(
+                              (eq, idx) => (
+                                <p
+                                  key={`${line.key}-sum-${idx}`}
+                                  className={styles.hitMeta}
+                                >
+                                  {eq.quantity} × {eq.description}
+                                  {eq.serialNumber
+                                    ? ` · N/S ${eq.serialNumber}`
+                                    : ""}
+                                  {eq.physicalCondition
+                                    ? ` · ${eq.physicalCondition}`
+                                    : ""}
+                                </p>
+                              ),
+                            )}
+                            {line.serviceIntake?.failureOrRequestedService ? (
+                              <p className={styles.hitMeta}>
+                                <em>Falla o servicio:</em>{" "}
+                                {line.serviceIntake.failureOrRequestedService}
+                              </p>
+                            ) : null}
+                            {line.serviceIntake?.technicalObservationsOnReceipt ? (
+                              <p className={styles.hitMeta}>
+                                <em>Observaciones:</em>{" "}
+                                {line.serviceIntake.technicalObservationsOnReceipt}
+                              </p>
+                            ) : null}
+                          </div>
                         ) : line.isManual ? (
                           <p
                             className={styles.hitMeta}

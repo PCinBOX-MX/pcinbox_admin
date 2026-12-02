@@ -1,13 +1,17 @@
 "use client";
 
 import { Alert, CircularProgress, InputAdornment, TextField } from "@mui/material";
-import { FileText, GripVertical, ImagePlus, Landmark, MessageSquare, Search, Trash2, Warehouse, Wrench, X } from "lucide-react";
+import { FileText, GripVertical, Pencil, ImagePlus, Landmark, MessageSquare, Search, Trash2, Warehouse, Wrench, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ModernPagination from "../shared/components/common/paginator/ModernPagination";
 import { adminFieldSx } from "../theme/adminFieldSx";
 import styles from "./generar.module.css";
 import QuotePdfPreview from "./QuotePdfPreview";
+import QuoteManualServiceForm from "./QuoteManualServiceForm";
+import { readManualImage } from "./manualImage";
+import posStyles from "../punto-de-venta/punto-de-venta.module.css";
+import { quoteServiceWarrantyLabel } from "./quoteService";
 import { QuoteLiveCost } from "./QuoteCostPanel";
 import PosNumberField from "../punto-de-venta/PosNumberField";
 import PosDeliveryAddress from "../punto-de-venta/PosDeliveryAddress";
@@ -37,47 +41,6 @@ const currencyFormatter = new Intl.NumberFormat("es-MX", {
 });
 
 const FALLBACK_PRODUCT_IMAGE = "/imagen-no-encontrada.png";
-
-function readManualImage(file: File): Promise<string> {
-  if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
-    return Promise.reject(new Error("Usa una imagen JPG, PNG o WEBP."));
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    return Promise.reject(new Error("La imagen debe pesar menos de 8 MB."));
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
-    reader.onload = () => {
-      const source = new Image();
-      source.onload = () => {
-        const max = 440;
-        const longest = Math.max(source.width, source.height) || 1;
-        const scale = Math.min(1, max / longest);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(source.width * scale));
-        canvas.height = Math.max(1, Math.round(source.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("No se pudo preparar la imagen."));
-          return;
-        }
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-        if (dataUrl.length > 700_000) {
-          reject(new Error("La imagen sigue siendo muy pesada. Prueba con otra."));
-          return;
-        }
-        resolve(dataUrl);
-      };
-      source.onerror = () => reject(new Error("La imagen no es válida."));
-      source.src = String(reader.result || "");
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 function firstImageCandidate(imageUrl: unknown): string {
   if (!imageUrl) return "";
@@ -159,6 +122,8 @@ export default function GenerarCotizacionPanel({ onClose, onCreated }: Props) {
   );
   const [suggestionsHidden, setSuggestionsHidden] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [manualKind, setManualKind] = useState<"product" | "service">("product");
+  const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
   const [equipmentDraft, setEquipmentDraft] = useState("1");
   const equipmentFocused = useRef(false);
 
@@ -709,9 +674,33 @@ export default function GenerarCotizacionPanel({ onClose, onCreated }: Props) {
           data-testid="quote-manual-toggle"
         >
           <ImagePlus size={18} />
-          {manualOpen ? "Cerrar producto sin catálogo" : "Agregar producto sin catálogo"}
+          {manualOpen ? "Cerrar sin catálogo" : "Agregar sin catálogo"}
         </button>
         {manualOpen ? (
+          <div className={posStyles.manualKindToggle} role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={manualKind === "product"}
+              className={`${posStyles.manualKindBtn} ${manualKind === "product" ? posStyles.manualKindBtnActive : ""}`}
+              onClick={() => setManualKind("product")}
+              data-testid="quote-manual-kind-product"
+            >
+              Producto
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={manualKind === "service"}
+              className={`${posStyles.manualKindBtn} ${manualKind === "service" ? posStyles.manualKindBtnActive : ""}`}
+              onClick={() => setManualKind("service")}
+              data-testid="quote-manual-kind-service"
+            >
+              Servicio adicional
+            </button>
+          </div>
+        ) : null}
+        {manualOpen && manualKind === "product" ? (
           <form
             className={styles.manualCard}
             onSubmit={(event) => {
@@ -914,6 +903,26 @@ export default function GenerarCotizacionPanel({ onClose, onCreated }: Props) {
             </div>
           </form>
         ) : null}
+        {editingServiceId != null &&
+        quote.lines.some((l) => l.idProduct === editingServiceId) ? (
+          <QuoteManualServiceForm
+            key={editingServiceId}
+            busy={busy}
+            editing={quote.lines.find((l) => l.idProduct === editingServiceId)}
+            onSubmit={(input) =>
+              quote.updateManualService(editingServiceId, input)
+            }
+            onAdded={() => setEditingServiceId(null)}
+            onCancel={() => setEditingServiceId(null)}
+          />
+        ) : null}
+        {manualOpen && manualKind === "service" ? (
+          <QuoteManualServiceForm
+            busy={busy}
+            onSubmit={quote.addManualService}
+            onAdded={() => setManualOpen(false)}
+          />
+        ) : null}
       </div>
       {quote.notice ? (
         <Alert severity="success" onClose={quote.dismissNotice}>
@@ -1109,13 +1118,28 @@ export default function GenerarCotizacionPanel({ onClose, onCreated }: Props) {
                   <strong title={line.name}>{line.name}</strong>
                   {line.manual ? (
                     <>
-                      <span className={styles.manualBadge}>Sin catálogo</span>
+                      <span className={styles.manualBadge}>
+                        {line.manualKind === "service"
+                          ? "Servicio sin catálogo"
+                          : "Sin catálogo"}
+                      </span>
                       {line.upc ? (
                         <div className={styles.cartCodes}>
                           <span>{`UPC ${line.upc}`}</span>
                         </div>
                       ) : null}
-                      {warrantyLabel ? (
+                      {line.manualKind === "service" && line.service ? (
+                        <div className={styles.cartCodes}>
+                          <span>
+                            {line.service.equipment
+                              .map((row) => `${row.quantity} × ${row.description}`)
+                              .join(", ")}
+                          </span>
+                          <span>
+                            Garantía: {quoteServiceWarrantyLabel(line.service)}
+                          </span>
+                        </div>
+                      ) : warrantyLabel ? (
                         <div className={styles.cartCodes}>
                           <span>Garantía: {warrantyLabel}</span>
                         </div>
@@ -1183,6 +1207,27 @@ export default function GenerarCotizacionPanel({ onClose, onCreated }: Props) {
                     <span>{currencyFormatter.format(unit)} c/u</span>
                     <strong>{currencyFormatter.format(unit * quantity)}</strong>
                   </div>
+                  {line.manual && line.manualKind === "service" && line.service ? (
+                    <button
+                      type="button"
+                      className={`${styles.remove} ${styles.editLine}`}
+                      aria-label={`Editar ${line.name}`}
+                      title="Editar servicio"
+                      data-testid={`quote-edit-${line.idProduct}`}
+                      disabled={busy}
+                      onClick={() => {
+                        setEditingServiceId(line.idProduct);
+                        requestAnimationFrame(() =>
+                          document
+                            .querySelector('[data-testid="quote-service-submit"]')
+                            ?.closest("form")
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                        );
+                      }}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className={styles.remove}
