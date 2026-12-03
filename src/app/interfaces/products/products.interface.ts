@@ -29,6 +29,8 @@ export interface ProductsI {
     prop: string;
     value: string;
   }[];
+  /** Texto opcional "Conoce más" (solo Dicotech). */
+  conoceMas?: string | null;
   /** Precio proveedor en MXN (ya convertido con Banxico si aplica). */
   originPriceMxn?: number;
   precioOriginal?: number;

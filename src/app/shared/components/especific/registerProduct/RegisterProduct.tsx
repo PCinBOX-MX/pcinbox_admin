@@ -97,6 +97,7 @@ interface DataNewProductI {
   upc?: string;
   providerId: number;
   caracteristicas: string | { prop: string; value: string }[];
+  conoceMas?: string;
   originPrice?: number | string;
   profitMargin?: number | string;
   branchStocks?: { tienda: string; stock: number | string }[];
@@ -131,6 +132,7 @@ const RegisterProduct = () => {
     image_url: [],
     providerId: 1,
     caracteristicas: "",
+    conoceMas: "",
     originPrice: "",
     profitMargin: "",
     branchStocks: [],
@@ -346,6 +348,9 @@ const RegisterProduct = () => {
 
         files.forEach((file) => formData.append("files", file));
         formData.append("providerId", dataNewComponent.providerId.toString());
+        if (dataNewComponent.providerId === 3 && dataNewComponent.conoceMas?.trim()) {
+          formData.append("conoceMas", dataNewComponent.conoceMas.trim());
+        }
         formData.append("isPc", "0");
         const baseCharacteristics = JSON.parse(
           serializeCaracteristicas(dataNewComponent.caracteristicas),
@@ -1042,6 +1047,26 @@ const RegisterProduct = () => {
               placeholder={"Procesador: AMD Ryzen 7...\nMemoria RAM: 32 GB..."}
             />
           </div>
+          {dataNewComponent.providerId === 3 ? (
+            <div className="admin-row admin-mb-md">
+              <TextField
+                label="Conoce más (opcional)"
+                multiline
+                minRows={4}
+                variant="outlined"
+                name="conoceMas"
+                value={dataNewComponent.conoceMas ?? ""}
+                onChange={(event) =>
+                  setDataNewComponent((prev) => ({
+                    ...prev,
+                    conoceMas: event.target.value,
+                  }))
+                }
+                fullWidth
+                helperText={"Información adicional para la sección «Conoce más» del detalle del producto."}
+              />
+            </div>
+          ) : null}
         </>
       ) : typeProduct == "pcgamer" ? (
         <>
