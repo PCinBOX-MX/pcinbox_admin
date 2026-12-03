@@ -273,9 +273,7 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
         formData.append("licenseType", licenseFields.licenseType);
       }
       formData.append("caracteristicas", JSON.stringify(caracteristicas));
-      if (providerId === PROVIDER_DICOTECH) {
-        formData.append("conoceMas", conoceMas);
-      }
+      formData.append("conoceMas", conoceMas);
 
       appendCatalogWarrantyToFormData(formData, warrantyState, {
         providerId,
@@ -370,10 +368,7 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
           ? asNumber(event?.profitMargin, item.profitMargin ?? 0)
           : item.profitMargin,
         caracteristicas: saved.caracteristicas ?? caracteristicas,
-        conoceMas:
-          providerId === PROVIDER_DICOTECH
-            ? (saved.conoceMas ?? (conoceMas.trim() || null))
-            : item.conoceMas,
+        conoceMas: saved.conoceMas ?? (conoceMas.trim() || null),
         licenseType: productIsLicense
           ? (saved.licenseType ?? licenseFields.licenseType)
           : item.licenseType,
@@ -850,19 +845,18 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
                 : undefined
           }
         />
-        {Number(draftProviderId) === PROVIDER_DICOTECH ? (
-          <TextField
-            label="Conoce más (opcional)"
-            multiline
-            minRows={4}
-            variant="outlined"
-            fullWidth
-            value={conoceMas}
-            inputProps={{ "data-testid": "edit-conoce-mas" }}
-            onChange={(e) => setConoceMas(e.target.value)}
-            helperText={"Información adicional que se mostrará en la sección «Conoce más» del detalle del producto."}
-          />
-        ) : null}
+        <TextField
+          label="Conoce más (opcional)"
+          multiline
+          minRows={4}
+          variant="outlined"
+          fullWidth
+          value={conoceMas}
+          inputProps={{ "data-testid": "edit-conoce-mas" }}
+          onChange={(e) => setConoceMas(e.target.value)}
+          helperText={"Información adicional que se mostrará en la sección «Conoce más» del detalle del producto."}
+        />
+
       </Stack>
 
       <StickyFormAction>

@@ -348,7 +348,7 @@ const RegisterProduct = () => {
 
         files.forEach((file) => formData.append("files", file));
         formData.append("providerId", dataNewComponent.providerId.toString());
-        if (dataNewComponent.providerId === 3 && dataNewComponent.conoceMas?.trim()) {
+        if (dataNewComponent.conoceMas?.trim()) {
           formData.append("conoceMas", dataNewComponent.conoceMas.trim());
         }
         formData.append("isPc", "0");
@@ -411,8 +411,17 @@ const RegisterProduct = () => {
       if (resp.status == 200) {
         const data = resp.data;
         setProductsProveedor((prev) => {
-          const newProduct = data?.data?.data ?? data?.data;
-          if (!newProduct) return prev;
+          const created = data?.data?.data ?? data?.data;
+          if (!created) return prev;
+          // El servidor no devuelve el margen de utilidad (vive en otra tabla).
+          const newProduct =
+            typeProduct === "component" &&
+            Number(dataNewComponent.providerId) !== 1
+              ? {
+                  ...created,
+                  profitMargin: Number(dataNewComponent.profitMargin) || 0,
+                }
+              : created;
           const newData = [newProduct, ...prev.data];
           return { ...prev, data: newData, copyData: newData };
         });
@@ -1047,8 +1056,7 @@ const RegisterProduct = () => {
               placeholder={"Procesador: AMD Ryzen 7...\nMemoria RAM: 32 GB..."}
             />
           </div>
-          {dataNewComponent.providerId === 3 ? (
-            <div className="admin-row admin-mb-md">
+          <div className="admin-row admin-mb-md">
               <TextField
                 label="Conoce más (opcional)"
                 multiline
@@ -1066,7 +1074,7 @@ const RegisterProduct = () => {
                 helperText={"Información adicional para la sección «Conoce más» del detalle del producto."}
               />
             </div>
-          ) : null}
+
         </>
       ) : typeProduct == "pcgamer" ? (
         <>
