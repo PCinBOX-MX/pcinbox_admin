@@ -112,12 +112,13 @@ export default function OrderCancelModal({
           soporte si necesitas ayuda operativa.
         </Typography>
 
-        <Stack direction="row" justifyContent="flex-end">
+        <Stack direction="row" justifyContent="center">
           <Button
             variant="contained"
             onClick={onCancel}
             sx={{
               borderRadius: "12px",
+              minWidth: 180,
               px: 2.5,
               py: 1.1,
               fontWeight: 700,
@@ -245,21 +246,6 @@ export default function OrderCancelModal({
         spacing={1.5}
         sx={{ mt: 3 }}
       >
-        <Button
-          variant="outlined"
-          color="inherit"
-          onClick={onCancel}
-          sx={{
-            borderRadius: "12px",
-            px: 2.25,
-            py: 1.05,
-            fontWeight: 700,
-            textTransform: "none",
-            borderColor: "#d1d5db",
-          }}
-        >
-          Cerrar
-        </Button>
         <Button
           variant="contained"
           disabled={confirmDisabled}

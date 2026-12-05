@@ -16,6 +16,7 @@ import {
   PosPaymentMethod,
   PosProductHit,
   PosProductSerial,
+  PosPaymentLinkProvider,
   PosSale,
   PosServiceIntake,
   POS_PHONE_LADAS,
@@ -4426,7 +4427,9 @@ export default function usePos() {
           title:
             status === 404
               ? "No hay una venta POS con ese folio"
-              : "No se pudo consultar el folio",
+              : status === 409
+                ? "Este folio no se puede importar"
+                : "No se pudo consultar el folio",
           message:
             apiMessage ||
             (status === 404
@@ -5762,14 +5765,19 @@ export default function usePos() {
     }
   }, []);
 
-  /** Reintenta generar el link cuando falló al crear la venta. */
+  /**
+   * Reintenta generar el link cuando falló al crear la venta (opcionalmente con el otro proveedor).
+   * Va en silencio: el error se muestra dentro del mismo modal, sin abrir otro encima.
+   */
   const regeneratePaymentLink = useCallback(
-    async (idPosSale: number) => {
+    async (idPosSale: number, provider?: PosPaymentLinkProvider) => {
       setPaymentLinkBusy(true);
+      setPaymentLinkError(null);
       try {
         const res = await requestPost(
-          { force: true },
+          { force: true, ...(provider ? { provider } : {}) },
           `/pos/sales/${idPosSale}/payment-link`,
+          { silent: true },
         );
         const fresh: PosSale | undefined = res?.data?.data;
         if (fresh) {
@@ -5779,8 +5787,10 @@ export default function usePos() {
           );
           setPaymentLinkError(null);
         }
-      } catch {
-        // error modal handled by UtilsService
+      } catch (error) {
+        const message = (error as { response?: { data?: { message?: string } }; message?: string })
+          ?.response?.data?.message;
+        setPaymentLinkError(message || "No se pudo generar el link de pago.");
       } finally {
         setPaymentLinkBusy(false);
       }

@@ -93,9 +93,6 @@ const CancelModalContent = ({
         spacing={1.5}
         sx={{ mt: 3, pt: 1 }}
       >
-        <Button variant="outlined" color="inherit" onClick={onCancel}>
-          Cerrar
-        </Button>
         <Button variant="contained" color="error" onClick={handleSubmit}>
           Confirmar cancelación
         </Button>

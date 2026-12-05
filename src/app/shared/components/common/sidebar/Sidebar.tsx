@@ -6,7 +6,6 @@ import {
   LogOut,
   Package,
   Settings,
-  UserCheck,
   Users,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -20,7 +19,6 @@ const NAV_ITEMS = [
   { id: "ventas", label: "Ventas", href: "/dashboard", icon: LayoutDashboard },
   { id: "proveedores", label: "Proveedores", href: "/proveedores", icon: Package },
   { id: "clientes", label: "Clientes", href: "/customer", icon: Users },
-  { id: "ventasInvitados", label: "Ventas invitados", href: "/ventasInvitados", icon: UserCheck },
   { id: "reservas", label: "Reservas", href: "/reservas", icon: Calendar },
   { id: "ajustes", label: "Ajustes", href: "/settings", icon: Settings },
 ];

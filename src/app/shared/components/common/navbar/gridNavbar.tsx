@@ -33,11 +33,6 @@ const GridNavbar = () => {
         icon: LayoutDashboard,
         subItems: [
           { id: "ventas", label: "Panel de Ventas", href: "/dashboard" },
-          {
-            id: "ventasInvitados",
-            label: "Ventas Invitados",
-            href: "/ventasInvitados",
-          },
           { id: "cotizaciones", label: "Cotizaciones", href: "/cotizaciones" },
         ],
       },

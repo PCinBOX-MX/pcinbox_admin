@@ -185,7 +185,12 @@ const ModalComponent = ({
 
   const config = getTypeConfig();
   const IconComponent = config.icon;
-  const showActionBar = showActions || loading;
+  // La X de arriba ya cierra el modal: no se repite un botón "Cerrar" abajo.
+  const closeOnlyConfirm = confirmLabel === "Cerrar";
+  const hideCancel = cancelLabel === "Cerrar";
+  // "Volver" / "Entendido" son acciones visibles, con el mismo estilo del botón primario.
+  const backAsPrimary = cancelLabel === "Volver" || cancelLabel === "Entendido";
+  const showActionBar = (showActions && !closeOnlyConfirm) || loading;
   const inlineHeader = headerLayout === "inline";
   const confirmButtonLabel = loading
     ? "Procesando…"
@@ -387,10 +392,11 @@ const ModalComponent = ({
           {/* Botones de Accion */}
           {showActionBar && (
             <div className="admin-modal-actions">
-              {showCancel ? (
+              {showCancel && !hideCancel ? (
                 <button
                   disabled={loading}
-                  className="admin-modal-btn-cancel"
+                  className={backAsPrimary ? "admin-modal-btn-confirm" : "admin-modal-btn-cancel"}
+                  style={backAsPrimary ? { padding: "12px 28px", minWidth: 148 } : undefined}
                   onClick={handleClose}
                 >
                   {cancelLabel || "Cancelar"}

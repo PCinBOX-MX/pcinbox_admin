@@ -36,9 +36,7 @@ const Navbar = () => {
               ? "ajustes"
               : pathName === "/reservas"
                 ? "reservas"
-                : pathName === "/ventasInvitados"
-                  ? "ventasInvitados"
-                  : "",
+                : "",
     );
   }, [pathName]);
 

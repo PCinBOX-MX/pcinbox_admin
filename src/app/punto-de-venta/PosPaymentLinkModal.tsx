@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Copy, ExternalLink, MessageCircle, Printer } from "lucide-react";
-import type { PosSale } from "../interfaces/pos/pos.interface";
+import type { PosPaymentLinkProvider, PosSale } from "../interfaces/pos/pos.interface";
 import { formatMoney, formatPosFolio } from "./posFormat";
+import ModalCloseX from "../shared/components/especific/modal/ModalCloseX";
 import styles from "./punto-de-venta.module.css";
 
 const POLL_MS = 5000;
@@ -15,7 +16,10 @@ type Props = {
   busy: boolean;
   onClose: () => void;
   onRefresh: (idPosSale: number) => Promise<PosSale | null>;
+  /** Link vencido o rechazado: abre la revisión previa para generar uno nuevo. */
   onRegenerate: (idPosSale: number) => void;
+  /** El link nunca se generó (falló al crear la venta): reintenta directo, sin otro modal. */
+  onRetry: (idPosSale: number, provider?: PosPaymentLinkProvider) => void;
   onPrintTicket: (sale: PosSale) => void;
 };
 
@@ -34,6 +38,7 @@ export default function PosPaymentLinkModal({
   onClose,
   onRefresh,
   onRegenerate,
+  onRetry,
   onPrintTicket,
 }: Props) {
   const [copied, setCopied] = useState(false);
@@ -104,9 +109,11 @@ export default function PosPaymentLinkModal({
           placeSelf: "center",
           borderRadius: 16,
           width: "min(480px, 94vw)",
+          position: "relative",
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        <ModalCloseX onClick={onClose} />
         {paid ? (
           <div style={{ display: "flex", gap: 10, alignItems: "center", color: "#047857" }}>
             <CheckCircle2 size={26} />
@@ -250,28 +257,35 @@ export default function PosPaymentLinkModal({
               {error || "No se pudo generar el link de pago."} La venta quedó pendiente; reintenta
               o cancélala desde el historial.
             </p>
-            <button
-              type="button"
-              className={styles.chargeBtn}
-              style={{ marginTop: 0 }}
-              disabled={busy}
-              onClick={() => onRegenerate(sale.idPosSale)}
-            >
-              {busy ? "Generando…" : "Reintentar link"}
-            </button>
+            <div className={styles.drawerActions}>
+              <button
+                type="button"
+                className={styles.chargeBtn}
+                style={{ marginTop: 0 }}
+                disabled={busy}
+                onClick={() => onRetry(sale.idPosSale)}
+              >
+                {busy ? "Generando…" : `Reintentar con ${providerLabel}`}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={busy}
+                onClick={() => onRetry(sale.idPosSale, isOpenPay ? "mercadopago" : "openpay")}
+              >
+                Probar con {isOpenPay ? "Mercado Pago" : "OpenPay"}
+              </button>
+            </div>
           </>
         )}
 
-        <div className={styles.drawerActions}>
-          {paid ? (
+        {paid ? (
+          <div className={styles.drawerActions}>
             <button type="button" className={styles.secondaryBtn} onClick={() => onPrintTicket(sale)}>
               <Printer size={14} /> Imprimir ticket
             </button>
-          ) : null}
-          <button type="button" className={styles.secondaryBtn} onClick={onClose}>
-            Cerrar
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body,

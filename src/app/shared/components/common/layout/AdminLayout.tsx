@@ -9,7 +9,6 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Ventas",
   "/proveedores": "Proveedores",
   "/customer": "Clientes",
-  "/ventasInvitados": "Ventas invitados",
   "/settings": "Ajustes",
   "/reservas": "Reservas",
   "/punto-de-venta": "Punto de Venta",

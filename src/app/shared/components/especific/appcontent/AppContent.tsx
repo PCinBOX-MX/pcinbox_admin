@@ -30,7 +30,6 @@ export default function AppContent({
     socketPagosReady,
     socketServerReady,
     setRowsVentas,
-    setRowsVentasInvitados,
     setTableKey,
     setProductsProveedor,
   } = useTheContext();
@@ -153,14 +152,6 @@ export default function AppContent({
       setTableKey((prev) => prev + 1);
     };
 
-    const handleNewOrderInvitacion = (data: any) => {
-      setRowsVentasInvitados((prev) => ({
-        totalRows: prev.totalRows + 1,
-        data: [data, ...prev.data],
-      }));
-      setTableKey((prev) => prev + 1);
-    };
-
     const handlePayOxxo = (data: any) => {
       patchVentasOrder(data.idOrder, { statusPay: "paid" });
     };
@@ -197,22 +188,6 @@ export default function AppContent({
       });
     };
 
-    const handleUpdateOrderInvitacion = (data: any) => {
-      setRowsVentasInvitados((prev) => ({
-        ...prev,
-        data: prev.data.map((item) =>
-          item.id == data.id || item.referencia == data.idOrder
-            ? {
-                ...item,
-                pay_method: data.pay_method,
-                statusPay: data.statusPay,
-                statusShip: data.statusShip,
-                updatedAt: data.updatedAt,
-              }
-            : item,
-        ),
-      }));
-    };
 
     const handleUpdatedStock = (data: any) => {
       setProductsProveedor((prev) => {
@@ -249,23 +224,19 @@ export default function AppContent({
     };
 
     socket.on("newOrder", handleNewOrder);
-    socket.on("newOrderInvitacion", handleNewOrderInvitacion);
     socket.on("updateOrder", handleUpdateOrder);
-    socket.on("updateOrderInvitacion", handleUpdateOrderInvitacion);
     socket.on("paidOxxo", handlePayOxxo);
     socket.on("cancelledCompra", handleCancelledCompra);
     socket.on("updatedStock", handleUpdatedStock);
 
     return () => {
       socket.off("newOrder", handleNewOrder);
-      socket.off("newOrderInvitacion", handleNewOrderInvitacion);
       socket.off("updateOrder", handleUpdateOrder);
-      socket.off("updateOrderInvitacion", handleUpdateOrderInvitacion);
       socket.off("paidOxxo", handlePayOxxo);
       socket.off("cancelledCompra", handleCancelledCompra);
       socket.off("updatedStock", handleUpdatedStock);
     };
-  }, [socketPagosReady, setRowsVentas, setRowsVentasInvitados, setTableKey, setProductsProveedor]);
+  }, [socketPagosReady, setRowsVentas, setTableKey, setProductsProveedor]);
 
   useEffect(() => {
     const socket = socketServer.current;

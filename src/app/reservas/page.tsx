@@ -630,13 +630,6 @@ const ReservasAdminPage = () => {
               >
                 Importar al POS
               </button>
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="admin-btn-secondary"
-              >
-                Cerrar
-              </button>
             </div>
           </div>
         </div>

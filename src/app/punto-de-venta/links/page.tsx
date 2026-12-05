@@ -422,6 +422,26 @@ export default function PosPaymentLinksPage() {
                           >
                             {POS_PAYMENT_LINK_STATUS_LABELS[row.linkStatus]}
                           </span>
+                          {row.linkStatus === "paid" && (row.installments ?? 1) > 1 ? (
+                            <span
+                              className={styles.cbWarn}
+                              title="Este cobro se hizo a meses. Debe ser en una sola exhibición: desactiva los meses sin intereses en el proveedor."
+                            >
+                              Pagado a {row.installments} meses
+                            </span>
+                          ) : null}
+                          {row.chargeback ? (
+                            <span
+                              className={row.chargeback === "chargeback" ? styles.cbBad : styles.cbWarn}
+                              title={
+                                row.chargeback === "chargeback"
+                                  ? "El banco devolvió este cobro al titular. Reúne evidencia (folio, series, entrega) y responde al proveedor."
+                                  : "El titular abrió una disputa sobre este pago. Responde al proveedor con tu evidencia antes del plazo."
+                              }
+                            >
+                              {row.chargeback === "chargeback" ? "Contracargo" : "Disputa abierta"}
+                            </span>
+                          ) : null}
                           {row.linkStatus === "pending" && row.paymentLinkCode ? (
                             <span
                               className={styles.codeChip}

@@ -66,6 +66,7 @@ import {
 } from "./posFormat";
 import PosNumberField from "./PosNumberField";
 import PosPaymentLinkModal from "./PosPaymentLinkModal";
+import ModalCloseX from "../shared/components/especific/modal/ModalCloseX";
 import RegenerateLinkDialog from "./links/RegenerateLinkDialog";
 import useLinkRegeneration from "./links/useLinkRegeneration";
 import {
@@ -4848,13 +4849,15 @@ export default function PuntoDeVentaPage() {
           : null}
 
         <RegenerateLinkDialog regen={linkRegen} />
-        {pos.paymentLinkSale ? (
+        {/* Con la revisión de regeneración abierta se oculta este modal: una sola capa a la vez. */}
+        {pos.paymentLinkSale && !linkRegen.open ? (
           <PosPaymentLinkModal
             sale={pos.paymentLinkSale}
             error={pos.paymentLinkError}
             busy={pos.paymentLinkBusy}
             onClose={pos.closePaymentLink}
             onRefresh={pos.refreshPaymentLinkSale}
+            onRetry={pos.regeneratePaymentLink}
             onRegenerate={() => {
               const s = pos.paymentLinkSale;
               if (!s) return;
@@ -4889,10 +4892,12 @@ export default function PuntoDeVentaPage() {
                     placeSelf: "center",
                     borderRadius: 16,
                     width: "min(420px, 94vw)",
+                    position: "relative",
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <h3 style={{ marginTop: 0 }}>
+                  <ModalCloseX onClick={() => pos.setTicketOpen(false)} />
+                  <h3 style={{ marginTop: 0, paddingRight: 40 }}>
                     Venta {formatPosFolio(pos.lastSale.folio)}
                   </h3>
                   <p style={{ fontSize: 14 }}>
@@ -4919,13 +4924,6 @@ export default function PuntoDeVentaPage() {
                         style={{ display: "inline", marginRight: 6 }}
                       />
                       Imprimir ticket
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() => pos.setTicketOpen(false)}
-                    >
-                      Cerrar
                     </button>
                   </div>
                 </div>
@@ -5118,13 +5116,6 @@ export default function PuntoDeVentaPage() {
                   </div>
 
                   <div className={styles.cashSessionModalFooter}>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() => pos.setCashSessionDetail(null)}
-                    >
-                      Cerrar
-                    </button>
                     {(pos.cashSessionDetail.movementsTotal ?? 0) > 0 ? (
                       <a
                         className={styles.primaryOutlineBtn}

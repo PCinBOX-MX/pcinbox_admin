@@ -563,6 +563,10 @@ export type PosPaymentLinkRow = {
   linkReferencia: string | null;
   /** Código de verificación del link (solo mientras está pendiente). */
   paymentLinkCode?: string | null;
+  /** Pagos (meses) del cobro con tarjeta: 1 = una sola exhibición. */
+  installments?: number | null;
+  /** Contracargo confirmado o disputa abierta por el titular sobre el pago. */
+  chargeback?: "chargeback" | "dispute" | null;
   createdAt: string;
   expiresAt: string | null;
   paidAt: string | null;

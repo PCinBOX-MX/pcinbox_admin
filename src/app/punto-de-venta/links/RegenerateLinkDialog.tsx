@@ -353,7 +353,7 @@ export default function RegenerateLinkDialog({
               )}
             </div>
 
-            <footer className={styles.foot}>
+            <footer className={`${styles.foot} ${hardBlocked ? styles.footCenter : ""}`}>
               {hardBlocked ? (
                 <>
                   <button type="button" className={styles.ghost} onClick={regen.recheck}>
