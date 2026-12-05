@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   CircularProgress,
   MenuItem,
@@ -19,6 +20,7 @@ import {
   Wallet,
   Eye,
   ExternalLink,
+  Link2,
   Shield,
   X,
   FileText,
@@ -63,6 +65,9 @@ import {
   formatQty,
 } from "./posFormat";
 import PosNumberField from "./PosNumberField";
+import PosPaymentLinkModal from "./PosPaymentLinkModal";
+import RegenerateLinkDialog from "./links/RegenerateLinkDialog";
+import useLinkRegeneration from "./links/useLinkRegeneration";
 import {
   posWarrantySelectable,
   warrantyCoverageLabel,
@@ -369,6 +374,8 @@ function conditionUiFromStored(cond: string): {
 export default function PuntoDeVentaPage() {
   const { can, hydrated } = usePermissions();
   const pos = usePos();
+  // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
+  const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
   const historyListRef = useRef<HTMLDivElement>(null);
   const warrantiesTableRef = useRef<HTMLDivElement>(null);
   const cashSessionsListRef = useRef<HTMLDivElement>(null);
@@ -874,6 +881,12 @@ export default function PuntoDeVentaPage() {
               </span>
               Caja
             </button>
+            <Link href="/punto-de-venta/links" className={styles.posTab}>
+              <span className={styles.posTabIcon}>
+                <Link2 size={15} strokeWidth={2.25} />
+              </span>
+              Links de pago
+            </Link>
           </div>
 
           <div className={styles.branchPicker}>
@@ -2767,7 +2780,10 @@ export default function PuntoDeVentaPage() {
                                 p.method === "efectivo_sucursal" ||
                                 p.method === "otro"
                                   ? "Monto recibido"
-                                  : "Monto a cobrar"
+                                  : p.method === "mercadopago_link" ||
+                                      p.method === "openpay_link"
+                                    ? "Monto del link (total)"
+                                    : "Monto a cobrar"
                               }
                               value={p.amount ?? ""}
                               emptyAs=""
@@ -2814,6 +2830,10 @@ export default function PuntoDeVentaPage() {
                                   ? "Ej. Vale de despensa, depósito…"
                                   : undefined
                               }
+                              disabled={
+                                p.method === "mercadopago_link" ||
+                                p.method === "openpay_link"
+                              }
                               className={styles.payLineReference}
                               fullWidth
                               sx={fieldSx}
@@ -2836,6 +2856,22 @@ export default function PuntoDeVentaPage() {
                         Agrega al menos una forma de pago para cobrar.
                       </p>
                     )}
+                    {pos.linkPaymentIssue ? (
+                      <p className={styles.payHint} role="alert" style={{ color: "#b91c1c" }}>
+                        {pos.linkPaymentIssue}
+                      </p>
+                    ) : pos.declaredLinkProvider ? (
+                      <p className={styles.payHint}>
+                        Usa el botón{" "}
+                        <strong>
+                          Link{" "}
+                          {pos.declaredLinkProvider === "openpay"
+                            ? "OpenPay"
+                            : "Mercado Pago"}
+                        </strong>{" "}
+                        para generar el link por el total de la venta.
+                      </p>
+                    ) : null}
 
                     <label
                       className={`${styles.facturaCheck} ${
@@ -2879,6 +2915,53 @@ export default function PuntoDeVentaPage() {
                 </div>
 
                 <div className={styles.cartChargeBar}>
+                  <div className={styles.payLinkBtnGroup}>
+                  {(
+                    [
+                      {
+                        provider: "mercadopago",
+                        label: "Mercado Pago",
+                        hint: "Tarjeta crédito/débito o saldo en cuenta",
+                        cls: styles.payLinkBtnMp,
+                      },
+                      {
+                        provider: "openpay",
+                        label: "OpenPay",
+                        hint: "Tarjeta, transferencia o efectivo en tienda",
+                        cls: styles.payLinkBtnOp,
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.provider}
+                      type="button"
+                      className={`${styles.payLinkBtn} ${opt.cls}`}
+                      title={
+                        pos.declaredLinkProvider === opt.provider
+                          ? opt.hint
+                          : `Para habilitarlo agrega la forma de pago «Link de pago ${opt.label}»`
+                      }
+                      disabled={
+                        pos.declaredLinkProvider !== opt.provider ||
+                        pos.charging ||
+                        pos.cart.length === 0 ||
+                        (Boolean(pos.guestPhone.trim()) && !pos.phoneValid) ||
+                        (pos.customerName.trim().length > 0 &&
+                          pos.customerName.trim().length < 2)
+                      }
+                      onClick={() => {
+                        (document.activeElement as HTMLElement | null)?.blur?.();
+                        void pos.chargeWithLink(opt.provider);
+                      }}
+                    >
+                      <Link2 size={16} strokeWidth={2.4} />
+                      <span className={styles.payLinkBtnText}>
+                        <span className={styles.payLinkBtnTitle}>Link de pago</span>
+                        <span className={styles.payLinkBtnBrand}>{opt.label}</span>
+                      </span>
+                    </button>
+                  ))}
+                  </div>
                   <button
                     type="button"
                     className={styles.chargeBtn}
@@ -2889,6 +2972,7 @@ export default function PuntoDeVentaPage() {
                       (pos.customerName.trim().length > 0 &&
                         pos.customerName.trim().length < 2) ||
                       pos.payments.length === 0 ||
+                      pos.hasLinkPayment ||
                       !pos.settlement.balanced ||
                       pos.payments.some(
                         (p) =>
@@ -2903,7 +2987,9 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.charging
                       ? "Registrando venta…"
-                      : pos.remaining > 0.009
+                      : pos.hasLinkPayment
+                        ? "Pago por link"
+                        : pos.remaining > 0.009
                         ? `Falta ${money(pos.remaining)}`
                         : pos.changeDue > 0.009
                           ? `Cobrar · cambio ${money(pos.changeDue)}`
@@ -4760,6 +4846,32 @@ export default function PuntoDeVentaPage() {
               document.body,
             )
           : null}
+
+        <RegenerateLinkDialog regen={linkRegen} />
+        {pos.paymentLinkSale ? (
+          <PosPaymentLinkModal
+            sale={pos.paymentLinkSale}
+            error={pos.paymentLinkError}
+            busy={pos.paymentLinkBusy}
+            onClose={pos.closePaymentLink}
+            onRefresh={pos.refreshPaymentLinkSale}
+            onRegenerate={() => {
+              const s = pos.paymentLinkSale;
+              if (!s) return;
+              linkRegen.start({
+                idPosSale: s.idPosSale,
+                folio: s.folio,
+                provider: s.payments?.some((p) => p.method === "openpay_link")
+                  ? "openpay"
+                  : "mercadopago",
+                total: Number(s.total),
+              });
+            }}
+            onPrintTicket={(s) =>
+              pos.openTicket(s.idPosSale, { folio: s.folio, createdAt: s.createdAt })
+            }
+          />
+        ) : null}
 
         {pos.ticketOpen && pos.lastSale && typeof document !== "undefined"
           ? createPortal(

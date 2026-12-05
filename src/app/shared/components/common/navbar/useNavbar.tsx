@@ -15,7 +15,6 @@ const ROUTES_BY_TAB: Record<string, string> = {
   proveedores: "/proveedores",
   clientes: "/customer",
   ajustes: "/settings",
-  linkPago: "/linkPagos",
   ventasInvitados: "/ventasInvitados",
   reservas: "/reservas",
   cotizaciones: "/cotizaciones",

@@ -36,11 +36,9 @@ const Navbar = () => {
               ? "ajustes"
               : pathName === "/reservas"
                 ? "reservas"
-                : pathName === "/linkPagos"
-                  ? "linkPago"
-                  : pathName === "/ventasInvitados"
-                    ? "ventasInvitados"
-                    : "",
+                : pathName === "/ventasInvitados"
+                  ? "ventasInvitados"
+                  : "",
     );
   }, [pathName]);
 

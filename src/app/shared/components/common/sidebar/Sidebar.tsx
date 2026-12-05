@@ -2,7 +2,6 @@
 
 import {
   Calendar,
-  CreditCard,
   LayoutDashboard,
   LogOut,
   Package,
@@ -22,7 +21,6 @@ const NAV_ITEMS = [
   { id: "proveedores", label: "Proveedores", href: "/proveedores", icon: Package },
   { id: "clientes", label: "Clientes", href: "/customer", icon: Users },
   { id: "ventasInvitados", label: "Ventas invitados", href: "/ventasInvitados", icon: UserCheck },
-  { id: "linkPagos", label: "Links de pago", href: "/linkPagos", icon: CreditCard },
   { id: "reservas", label: "Reservas", href: "/reservas", icon: Calendar },
   { id: "ajustes", label: "Ajustes", href: "/settings", icon: Settings },
 ];

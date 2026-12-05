@@ -52,8 +52,6 @@ export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
   proveedores: "catalog.manage",
   clientes: "users.view",
   ventasInvitados: "orders.view",
-  linkPagos: "orders.view",
-  linkPago: "orders.view",
   reservas: "reservas.manage",
   cotizaciones: "quotes.manage",
   ajustes: "settings.manage",

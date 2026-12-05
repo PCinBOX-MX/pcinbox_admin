@@ -5,6 +5,7 @@ export type PosPaymentMethod =
   | "tarjeta_debito_sucursal"
   | "transferencia_bancaria"
   | "openpay_link"
+  | "mercadopago_link"
   | "otro";
 
 export type PosSaleStatus = "completed" | "cancelled" | "pending_payment";
@@ -325,8 +326,12 @@ export type PosSale = {
   customerEmail?: string | null;
   customerPhone?: string | null;
   paymentLinkUrl?: string | null;
+  /** ISO; el link de pago vence 15 min después de crearse. */
+  paymentLinkExpiresAt?: string | null;
   checkoutLinkUrl?: string | null;
   linkReferencia?: string | null;
+  /** Código de 6 dígitos que el cliente debe escribir al abrir el link (se le da por separado). */
+  paymentLinkCode?: string | null;
   idLinkPago?: number | null;
   cashSessionId?: number | null;
   quoteNumber?: string | null;
@@ -414,6 +419,7 @@ export const POS_PAYMENT_LABELS: Record<PosPaymentMethod, string> = {
   tarjeta_debito_sucursal: "Tarjeta de débito",
   transferencia_bancaria: "Transferencia bancaria",
   openpay_link: "Link de pago OpenPay",
+  mercadopago_link: "Link de pago Mercado Pago",
   otro: "Otro",
 };
 
@@ -445,6 +451,8 @@ export const POS_PAYMENT_OPTIONS: PosPaymentMethod[] = [
   "tarjeta_credito_sucursal",
   "tarjeta_debito_sucursal",
   "transferencia_bancaria",
+  "mercadopago_link",
+  "openpay_link",
   "otro",
 ];
 
@@ -514,3 +522,97 @@ export function canCancelPosSale(params: {
   }
   return { allowed: false, reason: "No se puede cancelar esta venta" };
 }
+
+export type PosPaymentLinkProvider = "mercadopago" | "openpay";
+
+export type PosPaymentLinkStatus =
+  | "pending"
+  | "paid"
+  | "expired"
+  | "cancelled"
+  | "no_link";
+
+export const POS_PAYMENT_LINK_STATUS_LABELS: Record<PosPaymentLinkStatus, string> = {
+  pending: "Pendiente",
+  paid: "Pagado",
+  expired: "Vencido",
+  cancelled: "Cancelado",
+  no_link: "Sin link",
+};
+
+export const POS_PAYMENT_LINK_PROVIDER_LABELS: Record<PosPaymentLinkProvider, string> = {
+  mercadopago: "Mercado Pago",
+  openpay: "OpenPay",
+};
+
+export type PosPaymentLinkRow = {
+  idPosSale: number;
+  folio: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  total: number;
+  provider: PosPaymentLinkProvider;
+  linkStatus: PosPaymentLinkStatus;
+  /** El link venció o fue rechazado: se puede generar otro (incluso con el otro proveedor). */
+  canReplace?: boolean;
+  /** Pago recibido con la venta ya cancelada: reembolsado o pendiente de reembolso manual. */
+  lateAlert?: "refunded" | "unrefunded" | null;
+  saleStatus: PosSaleStatus;
+  paymentLinkUrl: string | null;
+  linkReferencia: string | null;
+  /** Código de verificación del link (solo mientras está pendiente). */
+  paymentLinkCode?: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  paidAt: string | null;
+  payMethodLabel: string | null;
+  /** Tarjeta/marca/últimos 4, saldo, transferencia o efectivo. */
+  payMethodDetail: string | null;
+  failureReason: string | null;
+  cashierName: string | null;
+};
+
+export type PosPaymentLinkSummary = Record<PosPaymentLinkStatus, number> & {
+  paidAmount: number;
+  /** Pagos de ventas canceladas que siguen sin reembolsarse. */
+  unrefunded: number;
+};
+
+/** Revisión previa a regenerar un link vencido (productos, existencias y precios). */
+export type PosLinkRevalIssue = "price_changed" | "unavailable" | "no_stock";
+
+export type PosLinkRevalLine = {
+  idPosSaleItem: number;
+  name: string;
+  quantity: number;
+  /** null = la línea sigue vigente tal cual. */
+  issue: PosLinkRevalIssue | null;
+  sku?: string | null;
+  image?: string | null;
+  description?: string | null;
+  unitPrice?: number;
+  lineTotal?: number;
+  oldPrice?: number;
+  newPrice?: number;
+  available?: number;
+  oldLineTotal?: number;
+  newLineTotal?: number;
+  /** Sin existencia suficiente pero con ≥ 1 disponible: se puede ajustar la cantidad. */
+  canAdjust?: boolean;
+  adjustedLineTotal?: number;
+  /** Tiene series asignadas: no se ajusta sola. */
+  locked?: boolean;
+};
+
+export type PosLinkLineAction = "adjust" | "remove";
+
+export type PosLinkRevalReport = {
+  blocked: boolean;
+  /** Tras quitar/ajustar lo que tiene problema queda al menos una línea. */
+  viable: boolean;
+  priceChanged: boolean;
+  lines: PosLinkRevalLine[];
+  oldTotal: number;
+  newTotal: number;
+};

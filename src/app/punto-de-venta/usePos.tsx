@@ -96,6 +96,8 @@ const CART_SEARCH_DEBOUNCE_MS = 350;
 /** Líneas visibles por página en el carrito. */
 const CART_PAGE_SIZE = 3;
 
+export type PosLinkProvider = "mercadopago" | "openpay";
+
 type PosTab = "cobrar" | "historial" | "caja" | "garantias";
 
 /** TechSmart (2) y DicoTech (3): tienen costo de proveedor + margen. */
@@ -1503,6 +1505,10 @@ export default function usePos() {
   } | null>(null);
   const [charging, setCharging] = useState(false);
   const [lastSale, setLastSale] = useState<PosSale | null>(null);
+  /** Venta pendiente cuyo link de Mercado Pago se muestra en el modal. */
+  const [paymentLinkSale, setPaymentLinkSale] = useState<PosSale | null>(null);
+  const [paymentLinkError, setPaymentLinkError] = useState<string | null>(null);
+  const [paymentLinkBusy, setPaymentLinkBusy] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const [history, setHistory] = useState<PosSale[]>([]);
@@ -1633,6 +1639,8 @@ export default function usePos() {
   const requestedCostIdsRef = useRef<Set<number>>(new Set());
   const requestGetRef = useRef(requestGet);
   requestGetRef.current = requestGet;
+  const requestPostRef = useRef(requestPost);
+  requestPostRef.current = requestPost;
 
   /** Pide costos al servidor y los guarda; lanza si la petición falla. */
   const fetchUnitCosts = useCallback(async (ids: number[]) => {
@@ -3984,7 +3992,7 @@ export default function usePos() {
           const method = (
             rawMethod === "tarjeta_sucursal"
               ? "tarjeta_credito_sucursal"
-              : rawMethod === "openpay_link"
+              : rawMethod === "openpay_link" || rawMethod === "mercadopago_link"
                 ? "otro"
                 : rawMethod
           ) as PosPaymentMethod;
@@ -3992,8 +4000,11 @@ export default function usePos() {
           const amount = roundMoney(Number(payment.amount) || 0);
           const reference = String(payment.reference || "").trim();
           const referenceText = (
-            rawMethod === "openpay_link" && !reference.toLowerCase().includes("openpay")
-              ? `OpenPay${reference ? ` · ${reference}` : ""}`
+            rawMethod === "mercadopago_link" &&
+            !reference.toLowerCase().includes("mercado")
+              ? `Mercado Pago${reference ? ` · ${reference}` : ""}`
+              : rawMethod === "openpay_link" && !reference.toLowerCase().includes("openpay")
+                ? `OpenPay${reference ? ` · ${reference}` : ""}`
               : reference
           ).slice(0, 255);
           return {
@@ -4529,8 +4540,17 @@ export default function usePos() {
 
   const updatePayment = useCallback(
     (id: string, patch: Partial<PosPaymentLine>) => {
-      setPayments((prev) =>
-        prev.map((p) => {
+      setPayments((prev) => {
+        // Un link de pago cubre todo el total: al elegirlo queda como única forma de pago.
+        if (
+          (patch.method === "mercadopago_link" ||
+            patch.method === "openpay_link") &&
+          prev.some((p) => p.id === id)
+        ) {
+          const line = prev.find((p) => p.id === id)!;
+          return [{ ...line, method: patch.method, amount: null, reference: "" }];
+        }
+        return prev.map((p) => {
           if (p.id !== id) return p;
           const next = { ...p, ...patch };
           // Al pasar a método con cambio, el monto recibido vuelve a vacío.
@@ -4542,8 +4562,8 @@ export default function usePos() {
             next.amount = null;
           }
           return next;
-        }),
-      );
+        });
+      });
     },
     [],
   );
@@ -4552,7 +4572,42 @@ export default function usePos() {
     setPayments((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const executeCharge = useCallback(async () => {
+  // --- Links de pago declarados como forma de pago -----------------------------------
+  const linkLines = payments.filter(
+    (p) => p.method === "mercadopago_link" || p.method === "openpay_link",
+  );
+  const hasLinkPayment = linkLines.length > 0;
+  const linkPaymentIssue =
+    hasLinkPayment && payments.length > 1
+      ? "El link de pago cubre todo el total: deja solo esa forma de pago o quítala para cobrar de otra forma."
+      : null;
+  /** Proveedor cuyo botón de link está habilitado (solo si es la única forma de pago). */
+  const declaredLinkProvider: PosLinkProvider | null =
+    hasLinkPayment && !linkPaymentIssue
+      ? linkLines[0]!.method === "openpay_link"
+        ? "openpay"
+        : "mercadopago"
+      : null;
+
+  // El monto del link siempre es el total de la venta.
+  useEffect(() => {
+    if (payments.length !== 1) return;
+    const only = payments[0]!;
+    if (only.method !== "mercadopago_link" && only.method !== "openpay_link") return;
+    const t = roundMoney(totals.total);
+    if (t > 0 && only.amount !== t) {
+      setPayments((prev) =>
+        prev.length === 1 &&
+        (prev[0]!.method === "mercadopago_link" ||
+          prev[0]!.method === "openpay_link")
+          ? [{ ...prev[0]!, amount: t }]
+          : prev,
+      );
+    }
+  }, [payments, totals.total]);
+
+  const executeCharge = useCallback(async (opts?: { paymentLink?: PosLinkProvider }) => {
+    const linkMode = Boolean(opts?.paymentLink);
     if (chargeLockRef.current || charging) return;
     chargeLockRef.current = true;
     setCharging(true);
@@ -4565,10 +4620,12 @@ export default function usePos() {
       const fullPhone = phoneDigits
         ? `${phoneLada} ${phoneDigits}`.trim()
         : null;
-      const usesCash = payments.some((p) => p.method === "efectivo_sucursal");
+      const usesCash =
+        !linkMode && payments.some((p) => p.method === "efectivo_sucursal");
       const res = await requestPost(
         {
           idempotencyKey,
+          paymentLink: opts?.paymentLink || undefined,
           branchId,
           customerUserId,
           customerName: customerName.trim() || null,
@@ -4617,11 +4674,13 @@ export default function usePos() {
               Boolean(l.folioPriceLocked) && linkedPosFolio != null,
             serials: l.serials.map((s) => s.trim()).filter(Boolean),
           })),
-          payments: payments.map((p) => ({
-            method: p.method,
-            amount: Number(p.amount) || 0,
-            reference: p.reference || null,
-          })),
+          payments: linkMode
+            ? []
+            : payments.map((p) => ({
+                method: p.method,
+                amount: Number(p.amount) || 0,
+                reference: p.reference || null,
+              })),
         },
         "/pos/sales",
       );
@@ -4629,6 +4688,12 @@ export default function usePos() {
       setLastSale(sale);
       setTicketOpen(false);
       clearCart();
+      if (linkMode) {
+        // Venta pendiente: se muestra el link; no hay cajón ni ticket hasta que paguen.
+        setPaymentLinkError(res?.data?.paymentLinkError || null);
+        setPaymentLinkSale(sale);
+        return;
+      }
       if (usesCash) void loadCashStatus();
 
       const qz = loadQzSettings();
@@ -4753,8 +4818,40 @@ export default function usePos() {
     [cart, payments, setDataModal],
   );
 
-  const charge = useCallback(async () => {
+  const charge = useCallback(async (opts?: { paymentLink?: PosLinkProvider }) => {
+    const linkMode = Boolean(opts?.paymentLink);
     if (chargeLockRef.current || chargeConfirmOpenRef.current || charging) return;
+
+    const warnLink = (title: string, content: string) =>
+      setDataModal({
+        isOpen: true,
+        title,
+        content,
+        type: "warning",
+        showActions: true,
+        onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+        onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+      });
+    if (!linkMode && hasLinkPayment) {
+      warnLink(
+        "Esta venta se paga con link",
+        "Elegiste una forma de pago de link: usa el botón del link de pago para generarlo, o quítala para cobrar de otra forma.",
+      );
+      return;
+    }
+    if (linkMode) {
+      if (linkPaymentIssue) {
+        warnLink("Revisa las formas de pago", linkPaymentIssue);
+        return;
+      }
+      if (declaredLinkProvider !== opts?.paymentLink) {
+        warnLink(
+          "Falta la forma de pago",
+          `Agrega la forma de pago «${opts?.paymentLink === "openpay" ? "Link de pago OpenPay" : "Link de pago Mercado Pago"}» para generar este link.`,
+        );
+        return;
+      }
+    }
 
     if (cart.length === 0) {
       setDataModal({
@@ -4928,7 +5025,7 @@ export default function usePos() {
       return;
     }
 
-    if (payments.length === 0) {
+    if (!linkMode && payments.length === 0) {
       setDataModal({
         isOpen: true,
         title: "Sin formas de pago",
@@ -4941,7 +5038,7 @@ export default function usePos() {
       return;
     }
 
-    if (settlement.nonCashOverpay > 0.009) {
+    if (!linkMode && settlement.nonCashOverpay > 0.009) {
       setDataModal({
         isOpen: true,
         title: "Monto de pago excedido",
@@ -4955,7 +5052,7 @@ export default function usePos() {
       return;
     }
 
-    if (!settlement.balanced) {
+    if (!linkMode && !settlement.balanced) {
       setDataModal({
         isOpen: true,
         title: "Falta por pagar",
@@ -4969,6 +5066,7 @@ export default function usePos() {
     }
 
     if (
+      !linkMode &&
       payments.some(
         (p) =>
           p.amount == null ||
@@ -4989,6 +5087,7 @@ export default function usePos() {
     }
 
     if (
+      !linkMode &&
       payments.some(
         (p) => p.method === "otro" && p.reference.trim().length < 2,
       )
@@ -5006,7 +5105,8 @@ export default function usePos() {
       return;
     }
 
-    const usesCash = payments.some((p) => p.method === "efectivo_sucursal");
+    const usesCash =
+      !linkMode && payments.some((p) => p.method === "efectivo_sucursal");
     if (usesCash && !cashOpen) {
       const synced = await loadCashStatus({ retries: 2 });
       if (synced !== true) {
@@ -5151,11 +5251,19 @@ export default function usePos() {
           ? "Cobro debajo del costo"
           : unverifiedCostLines.length > 0
             ? "Costo sin verificar"
-            : "Confirmar cobro",
+            : linkMode
+              ? `¿Generar link de ${opts?.paymentLink === "openpay" ? "OpenPay" : "Mercado Pago"}?`
+              : "Confirmar cobro",
       type: "warning",
       showActions: true,
       maxWidth: costWarning ? "540px" : "420px",
-      confirmLabel: costWarning ? "Cobrar de todos modos" : "Cobrar ahora",
+      confirmLabel: costWarning
+        ? linkMode
+          ? "Generar de todos modos"
+          : "Cobrar de todos modos"
+        : linkMode
+          ? "Sí, generar link"
+          : "Cobrar ahora",
       cancelLabel: "Volver",
       content: (
         <div
@@ -5175,8 +5283,33 @@ export default function usePos() {
               color: "#57534e",
             }}
           >
-            Revisa el total antes de registrar la venta.
+            {linkMode
+              ? "Se registrará la venta como pendiente de pago y se apartará el inventario. Se confirmará sola cuando el cliente pague."
+              : "Revisa el total antes de registrar la venta."}
           </p>
+          {linkMode ? (
+            <div
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e7e5e4",
+                background: "#fafaf9",
+                padding: "10px 12px",
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: "#44403c",
+              }}
+            >
+              <strong style={{ display: "block", marginBottom: 2 }}>
+                El cliente podrá pagar con:
+              </strong>
+              {opts?.paymentLink === "openpay"
+                ? "Tarjeta de crédito, tarjeta de débito, transferencia o efectivo en establecimientos."
+                : "Tarjeta de crédito, tarjeta de débito o saldo en su cuenta de Mercado Pago."}
+              <span style={{ display: "block", marginTop: 6, color: "#78716c" }}>
+                El link vence a los 15 minutos de generarse.
+              </span>
+            </div>
+          ) : null}
           {belowCostLines.length > 0 ? (
             <div
               role="alert"
@@ -5525,7 +5658,7 @@ export default function usePos() {
                 {formatMoney(totals.total)}
               </div>
             </div>
-            {changeDue > 0.009 ? (
+            {!linkMode && changeDue > 0.009 ? (
               <div
                 style={{
                   borderRadius: 14,
@@ -5569,12 +5702,15 @@ export default function usePos() {
       onConfirm: async () => {
         chargeConfirmOpenRef.current = false;
         setDataModal((p) => ({ ...p, isOpen: false }));
-        await executeCharge();
+        await executeCharge({ paymentLink: opts?.paymentLink });
       },
     });
   }, [
     cart,
     payments,
+    hasLinkPayment,
+    linkPaymentIssue,
+    declaredLinkProvider,
     remaining,
     changeDue,
     settlement,
@@ -5594,6 +5730,78 @@ export default function usePos() {
     fetchUnitCosts,
     openCartChangesModal,
   ]);
+
+  const chargeWithLink = useCallback(
+    (provider: PosLinkProvider) => charge({ paymentLink: provider }),
+    [charge],
+  );
+
+  /** Relee la venta del link (para detectar el pago confirmado por webhook). */
+  const refreshPaymentLinkSale = useCallback(async (idPosSale: number) => {
+    try {
+      // Primero se consulta al proveedor (sin webhooks); luego se relee la venta.
+      await requestPostRef.current(
+        {},
+        `/pos/sales/${idPosSale}/payment-link/refresh`,
+        { silent: true },
+      ).catch(() => undefined);
+      const res = await requestGetRef.current(`/pos/sales/${idPosSale}`, {
+        silent: true,
+      });
+      const fresh: PosSale | undefined = res?.data?.data;
+      if (!fresh) return null;
+      setPaymentLinkSale((prev) =>
+        prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+      );
+      setLastSale((prev) =>
+        prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+      );
+      return fresh;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /** Reintenta generar el link cuando falló al crear la venta. */
+  const regeneratePaymentLink = useCallback(
+    async (idPosSale: number) => {
+      setPaymentLinkBusy(true);
+      try {
+        const res = await requestPost(
+          { force: true },
+          `/pos/sales/${idPosSale}/payment-link`,
+        );
+        const fresh: PosSale | undefined = res?.data?.data;
+        if (fresh) {
+          setPaymentLinkSale(fresh);
+          setLastSale((prev) =>
+            prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+          );
+          setPaymentLinkError(null);
+        }
+      } catch {
+        // error modal handled by UtilsService
+      } finally {
+        setPaymentLinkBusy(false);
+      }
+    },
+    [requestPost],
+  );
+
+  /** Aplica la venta con el link recién regenerado (flujo con revisión previa). */
+  const applyRegeneratedLink = useCallback((fresh: PosSale | undefined) => {
+    if (!fresh) return;
+    setPaymentLinkSale(fresh);
+    setLastSale((prev) =>
+      prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+    );
+    setPaymentLinkError(null);
+  }, []);
+
+  const closePaymentLink = useCallback(() => {
+    setPaymentLinkSale(null);
+    setPaymentLinkError(null);
+  }, []);
 
   const loadHistory = useCallback(
     async (
@@ -7147,6 +7355,17 @@ export default function usePos() {
     settlement,
     charging,
     charge,
+    chargeWithLink,
+    hasLinkPayment,
+    linkPaymentIssue,
+    declaredLinkProvider,
+    paymentLinkSale,
+    paymentLinkError,
+    paymentLinkBusy,
+    refreshPaymentLinkSale,
+    regeneratePaymentLink,
+    applyRegeneratedLink,
+    closePaymentLink,
     lastSale,
     ticketOpen,
     setTicketOpen,
