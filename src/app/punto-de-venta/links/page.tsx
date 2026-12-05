@@ -59,7 +59,7 @@ function waHref(row: PosPaymentLinkRow) {
   const digits = String(row.customerPhone || "").replace(/\D/g, "");
   if (digits.length < 10 || !row.paymentLinkUrl) return null;
   const full = digits.length === 10 ? `52${digits}` : digits;
-  const text = `Hola, aquí está tu link de pago de PCinBOX por ${formatMoney(row.total)} (venta ${formatPosFolio(row.folio)}). Vence a los 15 minutos: ${row.paymentLinkUrl}`;
+  const text = `Hola, aquí está tu link de pago de PCinBOX por ${formatMoney(row.total)} (venta ${formatPosFolio(row.folio)}). Vence a los 15 minutos: ${row.paymentLinkUrl}${row.paymentLinkCode ? ` Tu código de verificación para abrirlo es ${row.paymentLinkCode}.` : ""}`;
   return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
 }
 

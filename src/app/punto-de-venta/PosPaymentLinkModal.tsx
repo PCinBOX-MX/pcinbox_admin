@@ -86,7 +86,7 @@ export default function PosPaymentLinkModal({
     }
   };
 
-  const message = `Hola, aquí está tu link de pago de PCinBOX por ${formatMoney(sale.total)} (folio ${formatPosFolio(sale.folio)}): ${link}`;
+  const message = `Hola, aquí está tu link de pago de PCinBOX por ${formatMoney(sale.total)} (folio ${formatPosFolio(sale.folio)}): ${link}${sale.paymentLinkCode ? ` Tu código de verificación para abrirlo es ${sale.paymentLinkCode}.` : ""}`;
   const wa = link ? whatsappHref(sale.customerPhone, message) : null;
   const mail = link && sale.customerEmail
     ? `mailto:${sale.customerEmail}?subject=${encodeURIComponent(`Link de pago PCinBOX ${formatPosFolio(sale.folio)}`)}&body=${encodeURIComponent(message)}`
