@@ -525,7 +525,21 @@ export default function PosPaymentLinksPage() {
                               ) : null}
                             </span>
                             <span className={styles.slot}>
-                              {row.linkStatus === "expired" || row.canReplace ? (
+                              {isPending && row.paymentLinkUrl ? (
+                                <a
+                                  className={styles.iconBtn}
+                                  title="Abrir link de pago"
+                                  aria-label="Abrir link de pago"
+                                  href={row.paymentLinkUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <ExternalLink size={15} />
+                                </a>
+                              ) : null}
+                            </span>
+                            <span className={styles.slot}>
+                              {row.linkStatus === "expired" || row.linkStatus === "no_link" || row.canReplace ? (
                                 <button
                                   type="button"
                                   className={`${styles.iconBtn} ${styles.iconBtnAccent}`}
@@ -540,18 +554,6 @@ export default function PosPaymentLinksPage() {
                                     <RotateCcw size={15} />
                                   )}
                                 </button>
-                              ) : null}
-                              {isPending && row.paymentLinkUrl ? (
-                                <a
-                                  className={styles.iconBtn}
-                                  title="Abrir link de pago"
-                                  aria-label="Abrir link de pago"
-                                  href={row.paymentLinkUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <ExternalLink size={15} />
-                                </a>
                               ) : null}
                             </span>
                             <span className={styles.slot}>
@@ -582,22 +584,6 @@ export default function PosPaymentLinksPage() {
                                     size={15}
                                     className={busy ? styles.spin : undefined}
                                   />
-                                </button>
-                              ) : null}
-                              {row.linkStatus === "no_link" ? (
-                                <button
-                                  type="button"
-                                  className={`${styles.iconBtn} ${styles.iconBtnAccent}`}
-                                  title="Generar un link nuevo"
-                                  aria-label="Generar un link nuevo"
-                                  disabled={busy}
-                                  onClick={() => h.regenerateRow(row)}
-                                >
-                                  {busy ? (
-                                    <RefreshCw size={15} className={styles.spin} />
-                                  ) : (
-                                    <RotateCcw size={15} />
-                                  )}
                                 </button>
                               ) : null}
                             </span>
