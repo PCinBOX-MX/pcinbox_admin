@@ -447,7 +447,12 @@ export default function PosPaymentLinksPage() {
                               className={styles.codeChip}
                               title="Código que el cliente debe escribir al abrir el link"
                             >
-                              Código <b>{row.paymentLinkCode}</b>
+                              <span className={styles.codeLabel}>Código de verificación</span>
+                              <span className={styles.codeDigits} aria-label={row.paymentLinkCode}>
+                                {row.paymentLinkCode.split("").map((d: string, i: number) => (
+                                  <b key={i}>{d}</b>
+                                ))}
+                              </span>
                             </span>
                           ) : null}
                           {row.lateAlert === "unrefunded" ? (
