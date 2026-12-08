@@ -532,7 +532,17 @@ html[data-admin-sidebar="closed"]:has(aside:hover) .admin-layout {
     filter 0.2s ease;
 }
 
-.admin-btn-primary:hover {
+.admin-btn-primary:disabled,
+.admin-btn-ghost:disabled,
+.admin-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  filter: grayscale(0.25);
+}
+
+.admin-btn-primary:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 24px rgba(187, 61, 75, 0.38);
   filter: brightness(1.03);

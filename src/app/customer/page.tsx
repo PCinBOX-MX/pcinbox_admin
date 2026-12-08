@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryParams } from "../hooks/useQueryParams";
 import TableComponent from "../shared/components/especific/table/TableComponent";
 import GridCustomer, { CustomerRow } from "./gridCustomer";
+import CreateUserDialog from "./CreateUserDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
 import ProveedoresUtils from "../services/utils/proveedores.utils";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
@@ -18,6 +19,7 @@ import {
   Search,
   UserCheck,
   UserMinus,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -45,6 +47,8 @@ const Customer = () => {
   const { setDataModal } = useTheContext();
   const { can } = usePermissions();
   const canDeactivate = can("users.deactivate");
+  const canCreate = can("users.create");
+  const [createOpen, setCreateOpen] = useState(false);
   const { nextSequence, isCurrent } = useRequestSequence();
   const [dataRows, setDataRows] = useState<CustomerRow[]>([]);
   const [totalRows, setTotalRows] = useState(0);
@@ -144,6 +148,22 @@ const Customer = () => {
   useEffect(() => {
     void loadCustomers();
   }, [loadCustomers]);
+
+  const createUser = useCallback(
+    async (data: {
+      name: string;
+      lastname: string;
+      email: string;
+      password: string;
+      confirmPassword: string;
+    }) => {
+      await requestPostProveedores(data, "/createCashier", { silent: true });
+      setCreateOpen(false);
+      setPage(1);
+      await loadCustomers();
+    },
+    [requestPostProveedores, loadCustomers],
+  );
 
   const closeModal = useCallback(() => {
     setDataModal((prev) => {
@@ -284,11 +304,23 @@ const Customer = () => {
       title="Clientes"
       subtitle="Usuarios registrados en la plataforma"
       actions={
-        <AdminRefreshButton
-          onClick={reloadCustomers}
-          loading={loading}
-          label="Sincronizar"
-        />
+        <>
+          {canCreate ? (
+            <button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => setCreateOpen(true)}
+            >
+              <UserPlus size={16} />
+              Agregar Usuario
+            </button>
+          ) : null}
+          <AdminRefreshButton
+            onClick={reloadCustomers}
+            loading={loading}
+            label="Sincronizar"
+          />
+        </>
       }
       filters={
         <>
@@ -434,6 +466,11 @@ const Customer = () => {
           </AdminRefreshablePanel>
         </>
       )}
+      <CreateUserDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSubmit={createUser}
+      />
     </AdminPageShell>
   );
 };

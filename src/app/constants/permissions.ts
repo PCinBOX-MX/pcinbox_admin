@@ -12,6 +12,7 @@ export type AdminPermission =
   | "catalog.manage"
   | "users.view"
   | "users.deactivate"
+  | "users.create"
   | "settings.manage"
   | "pos.manage"
   | "pos.cancel"
@@ -30,6 +31,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "catalog.manage",
     "users.view",
     "users.deactivate",
+    "users.create",
     "settings.manage",
     "pos.manage",
     "pos.cancel",
