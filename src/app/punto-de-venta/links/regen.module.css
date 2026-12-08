@@ -42,6 +42,10 @@
 
 .foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; flex-wrap: wrap; }
 .primary, .ghost { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 18px; border-radius: 11px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+/* Spinner dentro de botones (generación de links de pago) */
+.btnSpin { animation: btnSpin .8s linear infinite; flex: none; }
+@keyframes btnSpin { to { transform: rotate(360deg); } }
+
 .primary { background: #bb3d4b; border: 1px solid #bb3d4b; color: #fff; }
 .primary:hover:not(:disabled) { background: #9a3139; }
 .ghost { background: #fff; border: 1px solid #d6d3d1; color: #44403c; }

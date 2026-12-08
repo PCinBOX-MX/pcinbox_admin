@@ -21,6 +21,7 @@ import {
   Eye,
   ExternalLink,
   Link2,
+  Loader2,
   Shield,
   X,
   FileText,
@@ -2955,9 +2956,17 @@ export default function PuntoDeVentaPage() {
                         void pos.chargeWithLink(opt.provider);
                       }}
                     >
-                      <Link2 size={16} strokeWidth={2.4} />
+                      {pos.charging && pos.declaredLinkProvider === opt.provider ? (
+                        <Loader2 size={16} strokeWidth={2.4} className={styles.btnSpin} />
+                      ) : (
+                        <Link2 size={16} strokeWidth={2.4} />
+                      )}
                       <span className={styles.payLinkBtnText}>
-                        <span className={styles.payLinkBtnTitle}>Link de pago</span>
+                        <span className={styles.payLinkBtnTitle}>
+                          {pos.charging && pos.declaredLinkProvider === opt.provider
+                            ? "Generando link…"
+                            : "Link de pago"}
+                        </span>
                         <span className={styles.payLinkBtnBrand}>{opt.label}</span>
                       </span>
                     </button>

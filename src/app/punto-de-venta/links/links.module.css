@@ -99,8 +99,8 @@
 .badge_no_link { background: #fce7f3; color: #9d174d; }
 
 .actionsCol { text-align: left; white-space: nowrap; }
-.rowActions { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.slot { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.rowActions { display: grid; grid-template-columns: repeat(3, 34px); gap: 10px 10px; align-items: center; justify-items: center; justify-content: start; padding: 4px 0; }
+.slot { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; }
 .regenBtn {
   display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 9px;
   border: 1px solid #bb3d4b; background: #bb3d4b; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
@@ -108,8 +108,8 @@
 .regenBtn:hover:not(:disabled) { background: #9a3139; }
 .regenBtn:disabled { opacity: .55; cursor: wait; }
 .iconBtn {
-  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-  border-radius: 8px; border: 1px solid #e5e7eb; background: #fff; color: #44403c; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  border-radius: 10px; border: 1px solid #e5e7eb; background: #fff; color: #44403c; cursor: pointer; text-decoration: none;
 }
 .iconBtn:hover:not(:disabled) { border-color: #bb3d4b; color: #952f3b; background: #fdf2f3; }
 .iconBtn:disabled { opacity: .55; cursor: wait; }

@@ -1881,6 +1881,10 @@
 
 /* Botones de link de pago (Mercado Pago / OpenPay) */
 /* Links de pago a la izquierda; "Cobrar" queda en el extremo derecho. */
+/* Spinner dentro de botones (generación de links de pago) */
+.btnSpin { animation: btnSpin .8s linear infinite; flex: none; }
+@keyframes btnSpin { to { transform: rotate(360deg); } }
+
 .payLinkBtnGroup {
   display: flex;
   flex-wrap: wrap;

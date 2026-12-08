@@ -9,6 +9,7 @@ import {
   Minus,
   Package,
   PackageX,
+  Loader2,
   RefreshCw,
   Trash2,
   X,
@@ -376,7 +377,7 @@ export default function RegenerateLinkDialog({
                     title={keptLines === 0 ? "La venta se quedaría sin productos" : undefined}
                   >
                     {busy
-                      ? "Generando…"
+                      ? (<><Loader2 size={15} className={styles.btnSpin} /> Generando…</>)
                       : `Generar link por ${formatMoney(finalTotal)}${switching ? ` · ${providerLabel(provider)}` : ""}`}
                   </button>
                 </>

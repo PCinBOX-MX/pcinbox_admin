@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Copy, ExternalLink, MessageCircle, Printer } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Loader2, MessageCircle, Printer } from "lucide-react";
 import type { PosPaymentLinkProvider, PosSale } from "../interfaces/pos/pos.interface";
 import { formatMoney, formatPosFolio } from "./posFormat";
 import ModalCloseX from "../shared/components/especific/modal/ModalCloseX";
@@ -165,7 +165,7 @@ export default function PosPaymentLinkModal({
                 disabled={busy}
                 onClick={() => onRegenerate(sale.idPosSale)}
               >
-                {busy ? "Generando…" : "Generar nuevo link"}
+                {busy ? (<><Loader2 size={15} className={styles.btnSpin} /> Generando…</>) : "Generar nuevo link"}
               </button>
             </div>
           </>
@@ -265,7 +265,7 @@ export default function PosPaymentLinkModal({
                 disabled={busy}
                 onClick={() => onRetry(sale.idPosSale)}
               >
-                {busy ? "Generando…" : `Reintentar con ${providerLabel}`}
+                {busy ? (<><Loader2 size={15} className={styles.btnSpin} /> Generando…</>) : `Reintentar con ${providerLabel}`}
               </button>
               <button
                 type="button"

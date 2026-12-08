@@ -372,7 +372,7 @@ export default function PosPaymentLinksPage() {
                   <col style={{ width: "14%" }} />
                   <col style={{ width: "23%" }} />
                   <col style={{ width: "15%" }} />
-                  <col style={{ width: 172 }} />
+                  <col style={{ width: 150 }} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -534,7 +534,11 @@ export default function PosPaymentLinksPage() {
                                   disabled={busy}
                                   onClick={() => h.regenerateRow(row)}
                                 >
-                                  <RotateCcw size={15} />
+                                  {busy ? (
+                                    <RefreshCw size={15} className={styles.spin} />
+                                  ) : (
+                                    <RotateCcw size={15} />
+                                  )}
                                 </button>
                               ) : null}
                               {isPending && row.paymentLinkUrl ? (
@@ -589,7 +593,11 @@ export default function PosPaymentLinksPage() {
                                   disabled={busy}
                                   onClick={() => h.regenerateRow(row)}
                                 >
-                                  <RotateCcw size={15} />
+                                  {busy ? (
+                                    <RefreshCw size={15} className={styles.spin} />
+                                  ) : (
+                                    <RotateCcw size={15} />
+                                  )}
                                 </button>
                               ) : null}
                             </span>
