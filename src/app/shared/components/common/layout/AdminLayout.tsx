@@ -9,11 +9,10 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Ventas",
   "/proveedores": "Proveedores",
   "/customer": "Clientes",
-  "/ventasInvitados": "Ventas invitados",
-  "/linkPagos": "Links de pago",
   "/settings": "Ajustes",
   "/reservas": "Reservas",
   "/punto-de-venta": "Punto de Venta",
+  "/punto-de-venta/links": "Links de pago",
 };
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {

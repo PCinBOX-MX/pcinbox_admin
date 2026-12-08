@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Ban } from "lucide-react";
+import ModalCloseX from "../../shared/components/especific/modal/ModalCloseX";
 
 type Props = {
   open: boolean;
@@ -76,7 +77,8 @@ export default function ShipCancelReasonModal({
       }}
     >
       <DialogContent sx={{ p: 0 }}>
-        <div className="admin-cancel-modal admin-cancel-modal--dialog">
+        <div className="admin-cancel-modal admin-cancel-modal--dialog" style={{ position: "relative" }}>
+          <ModalCloseX onClick={handleClose} />
           <div className="admin-cancel-modal__banner">
             <div className="admin-cancel-modal__banner-icon">
               <Ban size={22} strokeWidth={2.25} />
@@ -126,21 +128,6 @@ export default function ShipCancelReasonModal({
             spacing={1.5}
             sx={{ mt: 3 }}
           >
-            <Button
-              variant="outlined"
-              color="inherit"
-              onClick={handleClose}
-              sx={{
-                borderRadius: "12px",
-                px: 2.25,
-                py: 1.05,
-                fontWeight: 700,
-                textTransform: "none",
-                borderColor: "#d1d5db",
-              }}
-            >
-              Cerrar
-            </Button>
             <Button
               variant="contained"
               disabled={!reason.trim()}

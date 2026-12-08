@@ -84,6 +84,11 @@ export function useQueryParams() {
               saved.startsWith("?") ? saved.slice(1) : saved,
             );
             sp.delete("tab");
+            // Las claves que el llamador está limpiando también salen del snapshot;
+            // si no, al volver a la página se restauran filtros ya borrados.
+            Object.entries(params).forEach(([key, value]) => {
+              if (value === null || value === undefined || value === "") sp.delete(key);
+            });
             const rest = sp.toString();
             saveQuerySession(pathname, rest ? `?${rest}` : "", {
               allowEmpty: true,

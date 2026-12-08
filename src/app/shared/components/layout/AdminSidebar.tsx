@@ -14,8 +14,6 @@ const PATH_TO_TAB: Record<string, string> = {
   "/proveedores": "proveedores",
   "/customer": "clientes",
   "/settings": "ajustes",
-  "/linkPagos": "linkPago",
-  "/ventasInvitados": "ventasInvitados",
   "/reservas": "reservas",
   "/cotizaciones": "cotizaciones",
   "/punto-de-venta": "puntoDeVenta",

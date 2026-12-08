@@ -5,7 +5,6 @@ import {
   Package,
   Settings,
   Calendar,
-  CreditCard,
   LayoutDashboard,
   ShoppingCart,
   type LucideIcon,
@@ -34,11 +33,6 @@ const GridNavbar = () => {
         icon: LayoutDashboard,
         subItems: [
           { id: "ventas", label: "Panel de Ventas", href: "/dashboard" },
-          {
-            id: "ventasInvitados",
-            label: "Ventas Invitados",
-            href: "/ventasInvitados",
-          },
           { id: "cotizaciones", label: "Cotizaciones", href: "/cotizaciones" },
         ],
       },
@@ -49,14 +43,6 @@ const GridNavbar = () => {
         subItems: [
           { id: "proveedores", label: "Proveedores", href: "/proveedores" },
           { id: "clientes", label: "Clientes", href: "/customer" },
-        ],
-      },
-      {
-        id: "finanzas_group",
-        label: "Finanzas",
-        icon: CreditCard,
-        subItems: [
-          { id: "linkPago", label: "Links de Pagos", href: "/linkPagos" },
         ],
       },
       {
