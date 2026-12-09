@@ -9,10 +9,12 @@ export type AdminPermission =
   | "techsmart.manage"
   | "reservas.manage"
   | "quotes.manage"
+  | "quotes.archive"
   | "catalog.manage"
   | "users.view"
   | "users.deactivate"
   | "users.create"
+  | "users.reset_password"
   | "settings.manage"
   | "pos.manage"
   | "pos.cash"
@@ -29,10 +31,12 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "techsmart.manage",
     "reservas.manage",
     "quotes.manage",
+    "quotes.archive",
     "catalog.manage",
     "users.view",
     "users.deactivate",
     "users.create",
+    "users.reset_password",
     "settings.manage",
     "pos.manage",
     "pos.cash",

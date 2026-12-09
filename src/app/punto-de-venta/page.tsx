@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   CircularProgress,
+  Dialog,
   MenuItem,
   TextField,
 } from "@mui/material";
@@ -377,6 +378,9 @@ function conditionUiFromStored(cond: string): {
 export default function PuntoDeVentaPage() {
   const { can, hydrated, isCashier } = usePermissions();
   const canCashTab = can("pos.cash");
+  const [blindCloseOpen, setBlindCloseOpen] = useState(false);
+  const [blindCounted, setBlindCounted] = useState("");
+  const [blindReason, setBlindReason] = useState("");
   const pos = usePos();
   // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
   const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
@@ -1082,14 +1086,84 @@ export default function PuntoDeVentaPage() {
                   <div className={styles.cashBannerCopy}>
                     <p className={styles.cashBannerTitle}>Caja abierta</p>
                     <p className={styles.cashBannerText}>
-                      Esperado {money(pos.cashExpected)}
+                      {canCashTab ? `Esperado ${money(pos.cashExpected)}` : "Sesión en curso"}
                       {pos.hasCashPayment
                         ? " · esta venta incluye efectivo"
                         : ""}
                     </p>
                   </div>
                 </div>
+                {!canCashTab ? (
+                  <div className={styles.cashBannerActions}>
+                    <button
+                      type="button"
+                      className={styles.cashBannerPrimary}
+                      disabled={pos.cashBusy}
+                      onClick={() => {
+                        setBlindCounted("");
+                        setBlindReason("");
+                        setBlindCloseOpen(true);
+                      }}
+                    >
+                      Cerrar caja
+                    </button>
+                  </div>
+                ) : null}
               </div>
+            ) : null}
+
+            {!canCashTab ? (
+              <Dialog
+                open={blindCloseOpen}
+                onClose={() => (pos.cashBusy ? undefined : setBlindCloseOpen(false))}
+                maxWidth="xs"
+                fullWidth
+              >
+                <div style={{ padding: 20, display: "grid", gap: 14 }}>
+                  <h3 style={{ margin: 0 }}>Cerrar caja</h3>
+                  <p style={{ margin: 0, fontSize: 14, opacity: 0.8 }}>
+                    Cuenta el efectivo que hay en caja e indícalo aquí.
+                  </p>
+                  <PosNumberField
+                    label="Efectivo contado"
+                    value={blindCounted}
+                    emptyAs=""
+                    onCommit={(raw) => setBlindCounted(raw || "")}
+                    sx={{ ...fieldSx, width: "100%" }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Notas / motivo de descuadre (opcional)"
+                    value={blindReason}
+                    onChange={(e) => setBlindReason(e.target.value)}
+                    multiline
+                    minRows={2}
+                    sx={fieldSx}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      disabled={pos.cashBusy}
+                      onClick={() => setBlindCloseOpen(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.chargeBtn}
+                      disabled={pos.cashBusy}
+                      onClick={async () => {
+                        const ok = await pos.closeCashBlind(blindCounted, blindReason);
+                        if (ok) setBlindCloseOpen(false);
+                      }}
+                    >
+                      {pos.cashBusy ? "Cerrando…" : "Cerrar caja"}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
             ) : null}
 
             <section className={styles.customerBar} aria-label="Datos de la venta">

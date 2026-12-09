@@ -57,6 +57,7 @@ type ActionsProps = {
   onDownload: () => void;
   onCost: () => void;
   onArchive: () => void;
+  canArchive: boolean;
 };
 
 function QuoteActions({
@@ -67,6 +68,7 @@ function QuoteActions({
   onDownload,
   onCost,
   onArchive,
+  canArchive,
 }: ActionsProps) {
   return (
     <div className={styles.actions}>
@@ -103,6 +105,7 @@ function QuoteActions({
       >
         {costLoading ? <CircularProgress size={17} /> : <Coins size={18} />}
       </button>
+      {canArchive ? (
       <button
         type="button"
         className={`${styles.iconButton} ${styles.dangerButton}`}
@@ -114,6 +117,7 @@ function QuoteActions({
       >
         <Archive size={18} />
       </button>
+      ) : null}
     </div>
   );
 }
@@ -395,6 +399,7 @@ export default function CotizacionesPage() {
                         onDownload={() => void download(record)}
                         onCost={() => void openCost(record)}
                         onArchive={() => confirmArchive(record)}
+                        canArchive={can("quotes.archive")}
                       />
                     </td>
                   </tr>
@@ -464,6 +469,7 @@ export default function CotizacionesPage() {
                   onDownload={() => void download(record)}
                   onCost={() => void openCost(record)}
                   onArchive={() => confirmArchive(record)}
+                        canArchive={can("quotes.archive")}
                 />
               </article>
             ))}

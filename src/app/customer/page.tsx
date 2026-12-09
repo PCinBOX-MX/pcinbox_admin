@@ -5,6 +5,7 @@ import { useQueryParams } from "../hooks/useQueryParams";
 import TableComponent from "../shared/components/especific/table/TableComponent";
 import GridCustomer, { CustomerRow } from "./gridCustomer";
 import CreateUserDialog, { type NewUserData } from "./CreateUserDialog";
+import ResetPasswordDialog from "./ResetPasswordDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
 import ProveedoresUtils from "../services/utils/proveedores.utils";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
@@ -48,6 +49,8 @@ const Customer = () => {
   const { can } = usePermissions();
   const canDeactivate = can("users.deactivate");
   const canCreate = can("users.create");
+  const canResetPassword = can("users.reset_password");
+  const [resetTarget, setResetTarget] = useState<CustomerRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const { nextSequence, isCurrent } = useRequestSequence();
   const [dataRows, setDataRows] = useState<CustomerRow[]>([]);
@@ -250,6 +253,8 @@ const Customer = () => {
   const { columns } = GridCustomer({
     rows: { data: dataRows, totalRows },
     canDeactivate,
+    canResetPassword,
+    onResetPassword: setResetTarget,
     deactivatingId,
     onDeleteAccount: promptDeleteAccount,
   });
@@ -460,6 +465,18 @@ const Customer = () => {
           </AdminRefreshablePanel>
         </>
       )}
+      <ResetPasswordDialog
+        target={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onSubmit={async (password, confirmPassword) => {
+          if (resetTarget?.idUser == null) return;
+          await requestPostProveedores(
+            { password, confirmPassword },
+            `/resetCashierPassword/${encodeURIComponent(String(resetTarget.idUser))}`,
+            { silent: true },
+          );
+        }}
+      />
       <CreateUserDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}

@@ -2153,6 +2153,7 @@ export default function usePos() {
   );
 
   const openCash = useCallback(async () => {
+    if (!can("pos.cash")) return;
     if (!branchId) return;
     setCashBusy(true);
     try {
@@ -2208,6 +2209,7 @@ export default function usePos() {
       setCashBusy(false);
     }
   }, [
+    can,
     branchId,
     openingFloat,
     cashNotes,
@@ -2217,6 +2219,61 @@ export default function usePos() {
     setQueryParams,
     setDataModal,
   ]);
+
+  /** Cierre a ciegas del cajero: solo cuenta el efectivo, sin ver esperado ni diferencia. */
+  const closeCashBlind = useCallback(
+    async (countedRaw: string, reason: string): Promise<boolean> => {
+      if (!branchId) return false;
+      const counted = Number(countedRaw);
+      if (countedRaw.trim() === "" || !Number.isFinite(counted) || counted < 0) {
+        setDataModal({
+          isOpen: true,
+          title: "Conteo inválido",
+          content: "Indica el efectivo contado al cierre.",
+          type: "warning",
+          showActions: true,
+          onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+          onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+        });
+        return false;
+      }
+      setCashBusy(true);
+      try {
+        await requestPost(
+          {
+            branchId,
+            closingCounted: counted,
+            notes: null,
+            differenceReason: reason.trim() || null,
+          },
+          "/pos/cash/close",
+        );
+        setCashOpen(false);
+        setCashSession(null);
+        setCashExpected(null);
+        setCashPaymentSummary(null);
+        writeCashHint({ branchId, open: false, idCashSession: null });
+        setCashSync("ready");
+        setCashSyncMessage(null);
+        await loadCashStatus({ retries: 2 });
+        setDataModal({
+          isOpen: true,
+          title: "Caja cerrada",
+          content: "La caja se cerró correctamente.",
+          type: "success",
+          showActions: true,
+          onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+          onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+        });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setCashBusy(false);
+      }
+    },
+    [branchId, requestPost, loadCashStatus, setDataModal],
+  );
 
   const addCashMovement = useCallback(
     async (type: "cash_in" | "cash_out") => {
@@ -7539,6 +7596,7 @@ export default function usePos() {
     openCash,
     addCashMovement,
     closeCash,
+    closeCashBlind,
     openCashSessionDetail,
     cashSessionDetail,
     setCashSessionDetail,

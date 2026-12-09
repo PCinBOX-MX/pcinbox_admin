@@ -5,6 +5,7 @@ import gridStyles from "@/app/shared/styles/grid-cells.module.css";
 import { GridColDef } from "@mui/x-data-grid";
 import {
   Headset,
+  KeyRound,
   Mail,
   Phone,
   ShieldCheck,
@@ -87,6 +88,8 @@ type GridCustomerProps = {
     data: CustomerRow[];
   };
   canDeactivate?: boolean;
+  canResetPassword?: boolean;
+  onResetPassword?: (row: CustomerRow) => void;
   deactivatingId?: number | string | null;
   onDeleteAccount?: (row: CustomerRow) => void;
 };
@@ -94,6 +97,8 @@ type GridCustomerProps = {
 const GridCustomer = ({
   rows,
   canDeactivate = false,
+  canResetPassword = false,
+  onResetPassword,
   deactivatingId = null,
   onDeleteAccount,
 }: GridCustomerProps) => {
@@ -222,12 +227,12 @@ const GridCustomer = ({
         },
       ];
 
-      if (canDeactivate) {
+      if (canDeactivate || canResetPassword) {
         base.push({
           field: "actions",
           headerName: "Acciones",
-          minWidth: 120,
-          width: 130,
+          minWidth: 130,
+          width: 150,
           sortable: false,
           filterable: false,
           align: "center",
@@ -241,8 +246,28 @@ const GridCustomer = ({
               String(deactivatingId) === String(params.row?.idUser);
             const disabled = !isActive || isAdmin || busy;
 
+            const canReset =
+              canResetPassword && params.row?.role === "cashier" && isActive;
             return (
-              <div className={`${styles.truncateCell} ${gridStyles.cell}`}>
+              <div
+                className={`${styles.truncateCell} ${gridStyles.cell}`}
+                style={{ display: "flex", gap: 6, justifyContent: "center" }}
+              >
+                {canReset ? (
+                  <button
+                    type="button"
+                    className={styles.actionDelete}
+                    title="Restablecer contraseña"
+                    aria-label={`Restablecer contraseña de ${fullName(
+                      params.row?.name,
+                      params.row?.lastname,
+                    )}`}
+                    onClick={() => onResetPassword?.(params.row as CustomerRow)}
+                  >
+                    <KeyRound size={16} strokeWidth={2.25} />
+                  </button>
+                ) : null}
+                {canDeactivate ? (
                 <button
                   type="button"
                   className={`${styles.actionDelete} ${
@@ -271,6 +296,7 @@ const GridCustomer = ({
                 >
                   <Trash2 size={16} strokeWidth={2.25} />
                 </button>
+                ) : null}
               </div>
             );
           },
@@ -279,7 +305,7 @@ const GridCustomer = ({
 
       return base;
     },
-    [rows, canDeactivate, deactivatingId, onDeleteAccount],
+    [rows, canDeactivate, canResetPassword, onResetPassword, deactivatingId, onDeleteAccount],
   );
 
   return {
