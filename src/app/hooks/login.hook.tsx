@@ -3,7 +3,11 @@
 import { FormEvent, useState } from "react";
 import { LoginI } from "../interfaces/login/login.interface";
 import UtilsService from "../services/utils";
-import { persistAdminRole, normalizeAdminRole } from "../constants/permissions";
+import {
+  persistAdminRole,
+  normalizeAdminRole,
+  homePathForRole,
+} from "../constants/permissions";
 import { useTheContext } from "./global.hook";
 import { clearVoluntaryLogout } from "../utils/sessionAuth";
 
@@ -59,12 +63,12 @@ const useLogin = () => {
 
         const role = normalizeAdminRole(data?.data?.role);
 
-        if (role === "admin" || role === "support") {
+        if (role === "admin" || role === "support" || role === "cashier") {
           clearVoluntaryLogout();
           localStorage.setItem("email", email || "");
           localStorage.setItem("token", data?.data?.token || data?.token || "");
           persistAdminRole(role);
-          onRouterPush("/dashboard");
+          onRouterPush(homePathForRole(role));
         } else {
           alert("Cuenta no permitida");
         }

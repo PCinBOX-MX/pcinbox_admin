@@ -62,5 +62,6 @@ export default function usePermissions() {
     hydrated,
     isAdmin: role === "admin",
     isSupport: role === "support",
+    isCashier: role === "cashier",
   };
 }

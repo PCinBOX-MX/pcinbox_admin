@@ -1,4 +1,4 @@
-export type AdminRole = "admin" | "support";
+export type AdminRole = "admin" | "support" | "cashier";
 
 export type AdminPermission =
   | "orders.view"
@@ -47,6 +47,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "pos.manage",
     "pos.cancel",
   ],
+  // Cajero: solo Punto de Venta; el backend limita su historial a sus propios cobros.
+  cashier: ["pos.manage"],
 };
 
 export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
@@ -62,6 +64,7 @@ export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
 export function normalizeAdminRole(raw: string | null | undefined): AdminRole | null {
   if (raw === "admin") return "admin";
   if (raw === "support") return "support";
+  if (raw === "cashier") return "cashier";
   return null;
 }
 
@@ -89,3 +92,23 @@ export function clearAdminRole() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(ROLE_STORAGE_KEY);
 }
+
+/** Página de inicio según rol (el cajero solo opera el POS). */
+export function homePathForRole(role: AdminRole | null): string {
+  return role === "cashier" ? "/punto-de-venta" : "/dashboard";
+}
+
+/** El cajero solo puede navegar dentro del Punto de Venta. */
+export function isPathAllowedForRole(
+  role: AdminRole | null,
+  pathname: string,
+): boolean {
+  if (role !== "cashier") return true;
+  return pathname === "/punto-de-venta" || pathname.startsWith("/punto-de-venta/");
+}
+
+export const ROLE_LABELS: Record<AdminRole, string> = {
+  admin: "Admin",
+  support: "Soporte",
+  cashier: "Cajero",
+};

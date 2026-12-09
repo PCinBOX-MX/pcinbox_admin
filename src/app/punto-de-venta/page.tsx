@@ -374,7 +374,7 @@ function conditionUiFromStored(cond: string): {
 
 
 export default function PuntoDeVentaPage() {
-  const { can, hydrated } = usePermissions();
+  const { can, hydrated, isCashier } = usePermissions();
   const pos = usePos();
   // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
   const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
@@ -4114,6 +4114,14 @@ export default function PuntoDeVentaPage() {
                               ) : null}
                               <span className={styles.historyFactSep} />
                               <span>PCinBOX</span>
+                              {!isCashier && sale.cashierName ? (
+                                <>
+                                  <span className={styles.historyFactSep} />
+                                  <span title="Quién realizó el cobro">
+                                    Cajero: {sale.cashierName}
+                                  </span>
+                                </>
+                              ) : null}
                               {sale.customerPhone ? (
                                 <>
                                   <span className={styles.historyFactSep} />
