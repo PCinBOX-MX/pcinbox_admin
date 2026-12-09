@@ -36,6 +36,7 @@ import {
   Landmark,
   Truck,
   Pencil,
+  Store,
 } from "lucide-react";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
@@ -4018,6 +4019,7 @@ export default function PuntoDeVentaPage() {
                     {pos.cashierOptions.map((c) => (
                       <MenuItem key={c.idUser} value={String(c.idUser)}>
                         {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
                       </MenuItem>
                     ))}
                   </TextField>
@@ -4138,11 +4140,18 @@ export default function PuntoDeVentaPage() {
                               ) : null}
                               <span className={styles.historyFactSep} />
                               <span>PCinBOX</span>
-                              {!isCashier && sale.cashierName ? (
+                              {!isCashier &&
+                              sale.cashierRole === "cashier" &&
+                              sale.cashierRealName ? (
                                 <>
                                   <span className={styles.historyFactSep} />
-                                  <span title="Quién realizó el cobro">
-                                    Cajero: {sale.cashierName}
+                                  <span
+                                    className={styles.cashierChip}
+                                    title="Venta realizada por un cajero"
+                                  >
+                                    <Store size={13} strokeWidth={2.4} aria-hidden />
+                                    <span className={styles.cashierChipLabel}>Cajero</span>
+                                    {sale.cashierRealName}
                                   </span>
                                 </>
                               ) : null}

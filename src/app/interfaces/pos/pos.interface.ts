@@ -312,6 +312,10 @@ export type PosSale = {
   branchCity: string | null;
   cashierUserId: number;
   cashierName: string | null;
+  /** Nombre real de quien cobró (cashierName es la marca "PCinBOX"). */
+  cashierRealName?: string | null;
+  /** Rol de quien cobró (admin | support | cashier). */
+  cashierRole?: string | null;
   customerUserId: number | null;
   customerName: string | null;
   status: PosSaleStatus;

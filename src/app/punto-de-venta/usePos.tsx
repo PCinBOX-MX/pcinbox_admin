@@ -1546,7 +1546,7 @@ export default function usePos() {
     () => searchParams.get("hCashier") || "",
   );
   const [cashierOptions, setCashierOptions] = useState<
-    { idUser: number; name: string }[]
+    { idUser: number; name: string; email?: string | null }[]
   >([]);
   const [detailSale, setDetailSale] = useState<PosSale | null>(null);
   const [cancelReason, setCancelReason] = useState("");
