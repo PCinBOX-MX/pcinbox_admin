@@ -15,6 +15,7 @@ export type AdminPermission =
   | "users.create"
   | "settings.manage"
   | "pos.manage"
+  | "pos.cash"
   | "pos.cancel"
   | "pos.cancel.override";
 
@@ -34,6 +35,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "users.create",
     "settings.manage",
     "pos.manage",
+    "pos.cash",
     "pos.cancel",
     "pos.cancel.override",
   ],
@@ -45,10 +47,12 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "reservas.manage",
     "users.view",
     "pos.manage",
+    "pos.cash",
     "pos.cancel",
   ],
-  // Cajero: solo Punto de Venta; el backend limita su historial a sus propios cobros.
-  cashier: ["pos.manage"],
+  // Cajero: Punto de Venta (sin pestaña Caja) y Cotizaciones; el backend limita su
+  // historial de cobros a los propios.
+  cashier: ["pos.manage", "quotes.manage"],
 };
 
 export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
@@ -98,13 +102,17 @@ export function homePathForRole(role: AdminRole | null): string {
   return role === "cashier" ? "/punto-de-venta" : "/dashboard";
 }
 
-/** El cajero solo puede navegar dentro del Punto de Venta. */
+const CASHIER_PATHS = ["/punto-de-venta", "/cotizaciones"];
+
+/** El cajero solo puede navegar dentro del Punto de Venta y Cotizaciones. */
 export function isPathAllowedForRole(
   role: AdminRole | null,
   pathname: string,
 ): boolean {
   if (role !== "cashier") return true;
-  return pathname === "/punto-de-venta" || pathname.startsWith("/punto-de-venta/");
+  return CASHIER_PATHS.some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`),
+  );
 }
 
 export const ROLE_LABELS: Record<AdminRole, string> = {

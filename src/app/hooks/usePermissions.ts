@@ -13,7 +13,7 @@ import {
 export { clearAdminRole, persistAdminRole, readAdminRole } from "../constants/permissions";
 
 /** Intenta leer el rol desde el JWT si localStorage no lo tiene (sesión antigua). */
-function roleFromToken(): AdminRole | null {
+export function roleFromToken(): AdminRole | null {
   if (typeof window === "undefined") return null;
   const token = localStorage.getItem("token");
   if (!token || !token.includes(".")) return null;

@@ -375,6 +375,7 @@ function conditionUiFromStored(cond: string): {
 
 export default function PuntoDeVentaPage() {
   const { can, hydrated, isCashier } = usePermissions();
+  const canCashTab = can("pos.cash");
   const pos = usePos();
   // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
   const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
@@ -873,16 +874,18 @@ export default function PuntoDeVentaPage() {
               </span>
               Garantías
             </button>
-            <button
-              type="button"
-              className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
-              onClick={() => pos.setTab("caja")}
-            >
-              <span className={styles.posTabIcon}>
-                <Wallet size={15} strokeWidth={2.25} />
-              </span>
-              Caja
-            </button>
+            {canCashTab ? (
+              <button
+                type="button"
+                className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
+                onClick={() => pos.setTab("caja")}
+              >
+                <span className={styles.posTabIcon}>
+                  <Wallet size={15} strokeWidth={2.25} />
+                </span>
+                Caja
+              </button>
+            ) : null}
             <Link href="/punto-de-venta/links" className={styles.posTab}>
               <span className={styles.posTabIcon}>
                 <Link2 size={15} strokeWidth={2.25} />
@@ -933,7 +936,7 @@ export default function PuntoDeVentaPage() {
                   Reintentar
                 </button>
               ) : null}
-              {!(pos.cashLoading || pos.cashSync === "loading") &&
+              {!canCashTab ? null : !(pos.cashLoading || pos.cashSync === "loading") &&
               !pos.cashOpen &&
               pos.cashSync === "ready" ? (
                 <button
@@ -961,7 +964,7 @@ export default function PuntoDeVentaPage() {
                 title={
                   pos.qzSettings.printerName
                     ? "Abre el cajón físico (sin cobrar)"
-                    : "Primero elige impresora en la pestaña Caja"
+                    : "Primero elige impresora en la pestaña Caja (admin)"
                 }
                 onClick={() => void pos.testQzDrawer()}
               >
@@ -1007,13 +1010,15 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashLoading ? "Verificando…" : "Reintentar"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -1052,13 +1057,15 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashBusy ? "Abriendo…" : "Abrir caja"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -3998,6 +4005,23 @@ export default function PuntoDeVentaPage() {
                   <MenuItem value="cancelled">Cancelada</MenuItem>
                   <MenuItem value="pending_payment">Pendiente de pago</MenuItem>
                 </TextField>
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.historyCashier}
+                    onChange={(e) => pos.setHistoryCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"

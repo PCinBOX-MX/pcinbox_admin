@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryParams } from "../hooks/useQueryParams";
 import TableComponent from "../shared/components/especific/table/TableComponent";
 import GridCustomer, { CustomerRow } from "./gridCustomer";
-import CreateUserDialog from "./CreateUserDialog";
+import CreateUserDialog, { type NewUserData } from "./CreateUserDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
 import ProveedoresUtils from "../services/utils/proveedores.utils";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
@@ -150,14 +150,8 @@ const Customer = () => {
   }, [loadCustomers]);
 
   const createUser = useCallback(
-    async (data: {
-      name: string;
-      lastname: string;
-      email: string;
-      password: string;
-      confirmPassword: string;
-    }) => {
-      await requestPostProveedores(data, "/createCashier", { silent: true });
+    async (data: NewUserData) => {
+      await requestPostProveedores(data, "/createUser", { silent: true });
       setCreateOpen(false);
       setPage(1);
       await loadCustomers();

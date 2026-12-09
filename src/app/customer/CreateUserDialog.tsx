@@ -5,27 +5,40 @@ import {
   Alert,
   CircularProgress,
   Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   IconButton,
   InputAdornment,
   TextField,
 } from "@mui/material";
-import { Eye, EyeOff, UserPlus, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Circle,
+  Eye,
+  EyeOff,
+  ShoppingBag,
+  Store,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { adminFieldSx } from "../theme/adminFieldSx";
 import { resolveApiErrorMessage } from "../utils/apiErrorMessage";
+import styles from "./createUserDialog.module.css";
+
+export type NewUserRole = "customer" | "cashier";
+
+export type NewUserData = {
+  role: NewUserRole;
+  name: string;
+  lastname: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+};
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: {
-    name: string;
-    lastname: string;
-    email: string;
-    password: string;
-    confirmPassword: string;
-  }) => Promise<void>;
+  onSubmit: (data: NewUserData) => Promise<void>;
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -39,14 +52,49 @@ const RULES = [
   { key: "space", label: "Sin espacios", test: (p: string) => p.length > 0 && !/\s/.test(p) },
 ];
 
-const EMPTY = { name: "", lastname: "", email: "", password: "", confirmPassword: "" };
+const ROLE_OPTIONS: {
+  value: NewUserRole;
+  label: string;
+  description: string;
+  Icon: typeof Store;
+}[] = [
+  {
+    value: "cashier",
+    label: "Cajero",
+    description: "Entra al panel solo al Punto de Venta y ve únicamente sus cobros.",
+    Icon: Store,
+  },
+  {
+    value: "customer",
+    label: "Cliente",
+    description: "Cuenta de la tienda en línea, sin acceso a este panel.",
+    Icon: ShoppingBag,
+  },
+];
+
+const EMPTY: Omit<NewUserData, "role"> = {
+  name: "",
+  lastname: "",
+  email: "",
+  password: "",
+  confirmPassword: "",
+};
+
+function strengthMeta(score: number, total: number) {
+  if (score === 0) return { label: "—", color: "#cbd5e1" };
+  if (score < 4) return { label: "Débil", color: "#dc2626" };
+  if (score < total) return { label: "Media", color: "#d97706" };
+  return { label: "Fuerte", color: "#16a34a" };
+}
 
 export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
+  const [role, setRole] = useState<NewUserRole>("cashier");
   const [form, setForm] = useState(EMPTY);
   const [showPass, setShowPass] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [weakConfirmOpen, setWeakConfirmOpen] = useState(false);
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [k]: e.target.value }));
@@ -55,9 +103,11 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     () => RULES.map((r) => ({ ...r, ok: r.test(form.password) })),
     [form.password],
   );
-  const strongOk = passed.every((r) => r.ok);
+  const score = passed.filter((r) => r.ok).length;
+  const strength = strengthMeta(score, RULES.length);
   const emailOk = EMAIL_REGEX.test(form.email.trim());
   const matchOk = form.password === form.confirmPassword;
+
   const nameErr = submitted && !form.name.trim() ? "Ingresa el nombre" : "";
   const lastnameErr = submitted && !form.lastname.trim() ? "Ingresa el apellido" : "";
   const emailErr =
@@ -66,8 +116,9 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
       : submitted && !form.email.trim()
         ? "Ingresa el correo"
         : "";
-  const passErr =
-    submitted && !strongOk ? "La contraseña no cumple los requisitos" : "";
+  const passErr = submitted && !form.password ? "Ingresa la contraseña" : "";
+  // Débil = menos de 4 de los 6 criterios. No bloquea: se pide confirmación.
+  const isWeak = score < 4;
   const confirmErr = !form.confirmPassword
     ? submitted
       ? "Confirma la contraseña"
@@ -79,38 +130,53 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     !!form.name.trim() &&
     !!form.lastname.trim() &&
     emailOk &&
-    strongOk &&
+    !!form.password &&
     !!form.confirmPassword &&
     matchOk;
 
-  const handleClose = () => {
-    if (saving) return;
+  const reset = () => {
     setForm(EMPTY);
+    setRole("cashier");
     setError("");
     setSubmitted(false);
+    setWeakConfirmOpen(false);
     setShowPass(false);
+  };
+
+  const handleClose = () => {
+    if (saving) return;
+    reset();
     onClose();
   };
 
-  const submit = async () => {
+  const submit = () => {
     if (saving) return;
     setSubmitted(true);
     if (!formValid) {
       setError("Revisa los campos marcados antes de continuar.");
       return;
     }
+    setError("");
+    if (isWeak) {
+      setWeakConfirmOpen(true);
+      return;
+    }
+    void doCreate();
+  };
+
+  const doCreate = async () => {
+    setWeakConfirmOpen(false);
     setSaving(true);
     setError("");
     try {
       await onSubmit({
         ...form,
+        role,
         name: form.name.trim(),
         lastname: form.lastname.trim(),
         email: form.email.trim(),
       });
-      setForm(EMPTY);
-      setSubmitted(false);
-      setShowPass(false);
+      reset();
     } catch (err) {
       setError(resolveApiErrorMessage(err, "No pudimos crear el usuario. Intenta de nuevo."));
     } finally {
@@ -134,122 +200,233 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm" sx={{ zIndex: 2000 }}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pr: 6 }}>
-        <UserPlus size={20} /> Agregar usuario
-        <IconButton
-          aria-label="Cerrar"
-          onClick={handleClose}
-          disabled={saving}
-          sx={{ position: "absolute", right: 12, top: 12 }}
-        >
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      fullWidth
+      maxWidth="sm"
+      sx={{ zIndex: 2000 }}
+      slotProps={{ paper: { className: styles.paper } }}
+    >
+      <div className={styles.header}>
+        <span className={styles.headerIcon} aria-hidden>
+          <UserPlus size={22} />
+        </span>
+        <div className={styles.headerText}>
+          <h2 className={styles.title}>Agregar usuario</h2>
+          <p className={styles.subtitle}>Crea una cuenta y elige qué tipo de acceso tendrá.</p>
+        </div>
+        <IconButton aria-label="Cerrar" onClick={handleClose} disabled={saving}>
           <X size={18} />
         </IconButton>
-      </DialogTitle>
+      </div>
+
       <form
+        className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
         noValidate
+        autoComplete="off"
       >
-        <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
-          {error ? <Alert severity="error">{error}</Alert> : null}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className={styles.body}>
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Tipo de usuario</h3>
+            <div className={styles.roleGrid} role="radiogroup" aria-label="Tipo de usuario">
+              {ROLE_OPTIONS.map(({ value, label, description, Icon }) => {
+                const on = role === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={saving}
+                    className={`${styles.roleCard} ${on ? styles.roleCardOn : ""}`}
+                    onClick={() => setRole(value)}
+                  >
+                    <span className={styles.roleIcon}>
+                      <Icon size={18} />
+                    </span>
+                    <span>
+                      <span className={styles.roleName}>{label}</span>
+                      <span className={styles.roleDesc}>{description}</span>
+                    </span>
+                    {on ? <Check size={16} className={styles.roleCheck} /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Datos personales</h3>
+            <div className={styles.row2}>
+              <TextField
+                size="small"
+                label="Nombre"
+                value={form.name}
+                onChange={set("name")}
+                error={!!nameErr}
+                helperText={nameErr}
+                disabled={saving}
+                slotProps={{ htmlInput: { maxLength: 100 } }}
+                sx={adminFieldSx}
+                required
+                autoFocus
+              />
+              <TextField
+                size="small"
+                label="Apellido"
+                value={form.lastname}
+                onChange={set("lastname")}
+                error={!!lastnameErr}
+                helperText={lastnameErr}
+                disabled={saving}
+                slotProps={{ htmlInput: { maxLength: 100 } }}
+                sx={adminFieldSx}
+                required
+              />
+            </div>
             <TextField
               size="small"
-              label="Nombre"
-              value={form.name}
-              onChange={set("name")}
-              error={!!nameErr}
-              helperText={nameErr}
+              type="email"
+              label="Correo electrónico"
+              value={form.email}
+              onChange={set("email")}
+              error={!!emailErr}
+              helperText={emailErr}
               disabled={saving}
-              slotProps={{ htmlInput: { maxLength: 100 } }}
-              sx={adminFieldSx}
-              required
-              autoFocus
-            />
-            <TextField
-              size="small"
-              label="Apellido"
-              value={form.lastname}
-              onChange={set("lastname")}
-              error={!!lastnameErr}
-              helperText={lastnameErr}
-              disabled={saving}
-              slotProps={{ htmlInput: { maxLength: 100 } }}
+              autoComplete="off"
+              slotProps={{
+                htmlInput: { maxLength: 100, "data-lpignore": "true", "data-1p-ignore": "true" },
+              }}
               sx={adminFieldSx}
               required
             />
+          </section>
+
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Acceso</h3>
+            <div className={styles.row2}>
+              <TextField
+                size="small"
+                type={showPass ? "text" : "password"}
+                label="Contraseña"
+                value={form.password}
+                onChange={set("password")}
+                autoComplete="new-password"
+                error={!!passErr}
+                helperText={passErr}
+                disabled={saving}
+                slotProps={{ input: passwordAdornment, htmlInput: { maxLength: 72 } }}
+                sx={adminFieldSx}
+                required
+              />
+              <TextField
+                size="small"
+                type={showPass ? "text" : "password"}
+                label="Confirmar contraseña"
+                value={form.confirmPassword}
+                onChange={set("confirmPassword")}
+                autoComplete="new-password"
+                error={!!confirmErr}
+                helperText={confirmErr}
+                disabled={saving}
+                slotProps={{ htmlInput: { maxLength: 72 } }}
+                sx={adminFieldSx}
+                required
+              />
+            </div>
+
+            <div className={styles.strength} aria-live="polite">
+              <div className={styles.strengthTop}>
+                <span>Seguridad de la contraseña</span>
+                <span style={{ color: strength.color }}>{strength.label}</span>
+              </div>
+              <div className={styles.bars} aria-hidden>
+                {RULES.map((r, i) => (
+                  <span
+                    key={r.key}
+                    className={styles.bar}
+                    style={i < score ? { background: strength.color } : undefined}
+                  />
+                ))}
+              </div>
+              <ul className={styles.rules}>
+                {passed.map((r) => (
+                  <li
+                    key={r.key}
+                    className={`${styles.rule} ${
+                      r.ok ? styles.ruleOk : ""
+                    }`}
+                  >
+                    {r.ok ? <Check size={14} /> : <Circle size={10} />}
+                    {r.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        </div>
+
+        {error ? (
+          <div className={styles.errorBar} role="alert">
+            <Alert severity="error" onClose={() => setError("")}>
+              {error}
+            </Alert>
           </div>
-          <TextField
-            size="small"
-            type="email"
-            label="Correo"
-            value={form.email}
-            onChange={set("email")}
-            error={!!emailErr}
-            helperText={emailErr || " "}
-            disabled={saving}
-            slotProps={{ htmlInput: { maxLength: 100 } }}
-            sx={adminFieldSx}
-            required
-          />
-          <TextField
-            size="small"
-            type={showPass ? "text" : "password"}
-            label="Contraseña"
-            value={form.password}
-            onChange={set("password")}
-            autoComplete="new-password"
-            error={!!passErr}
-            disabled={saving}
-            slotProps={{ input: passwordAdornment, htmlInput: { maxLength: 72 } }}
-            sx={adminFieldSx}
-            required
-          />
-          <ul
-            style={{
-              margin: 0,
-              padding: 0,
-              listStyle: "none",
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: "4px 16px",
-              fontSize: "0.8rem",
-            }}
-          >
-            {passed.map((r) => (
-              <li key={r.key} style={{ color: r.ok ? "#15803d" : submitted ? "#b91c1c" : "#64748b" }}>
-                {r.ok ? "✓" : "○"} {r.label}
-              </li>
-            ))}
-          </ul>
-          <TextField
-            size="small"
-            type={showPass ? "text" : "password"}
-            label="Confirmar contraseña"
-            value={form.confirmPassword}
-            onChange={set("confirmPassword")}
-            autoComplete="new-password"
-            error={!!confirmErr}
-            helperText={confirmErr || " "}
-            disabled={saving}
-            slotProps={{ htmlInput: { maxLength: 72 } }}
-            sx={adminFieldSx}
-            required
-          />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        ) : null}
+
+        <div className={styles.footer}>
           <button type="button" className="admin-btn-ghost" onClick={handleClose} disabled={saving}>
             Cancelar
           </button>
           <button type="submit" className="admin-btn-primary" disabled={saving} aria-busy={saving}>
             {saving ? <CircularProgress size={16} color="inherit" /> : <UserPlus size={16} />}
-            {saving ? "Creando..." : "Crear usuario"}
+            {saving ? "Creando..." : role === "cashier" ? "Crear cajero" : "Crear cliente"}
           </button>
-        </DialogActions>
+        </div>
       </form>
+
+      <Dialog
+        open={weakConfirmOpen}
+        onClose={() => setWeakConfirmOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        sx={{ zIndex: 2100 }}
+        slotProps={{ paper: { className: styles.weakPaper } }}
+      >
+        <div className={styles.weakBody}>
+          <span className={styles.weakIcon} aria-hidden>
+            <AlertTriangle size={26} />
+          </span>
+          <h3 className={styles.weakTitle}>Contraseña débil</h3>
+          <p className={styles.weakText}>
+            La contraseña de <strong>{form.name.trim() || "este usuario"}</strong> es
+            fácil de adivinar. Se recomienda usar 12 o más caracteres con mayúsculas,
+            minúsculas, números y símbolos.
+          </p>
+          <p className={styles.weakAsk}>¿Estás seguro de que quieres usarla?</p>
+        </div>
+        <div className={styles.weakActions}>
+          <button
+            type="button"
+            className="admin-btn-secondary"
+            onClick={() => setWeakConfirmOpen(false)}
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
+            className="admin-btn-primary"
+            onClick={() => void doCreate()}
+          >
+            Usar de todos modos
+          </button>
+        </div>
+      </Dialog>
     </Dialog>
   );
 }

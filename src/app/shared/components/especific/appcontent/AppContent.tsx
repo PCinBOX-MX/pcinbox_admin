@@ -3,6 +3,7 @@
 import ModalComponent from "../modal/ModalComponent";
 import { useTheContext } from "@/app/hooks/global.hook";
 import useProtected from "@/app/hooks/protectedRoute.hook";
+import useRouteAccess from "@/app/hooks/routeAccess.hook";
 import { usePathname } from "next/navigation";
 import AdminSidebar from "../../layout/AdminSidebar";
 import React, { useEffect, useLayoutEffect, useRef } from "react";
@@ -36,6 +37,7 @@ export default function AppContent({
   const pathName = usePathname();
 
   useProtected(pathName);
+  const routeAccess = useRouteAccess(pathName);
 
   // Scroll: el navegador en SPA/React suele perder Y en F5 por el shell corto.
   // Guardamos Y y lo reaplicamos cuando la página ya tiene altura.
@@ -277,6 +279,10 @@ export default function AppContent({
   }, [socketServerReady, setProductsProveedor]);
 
   const isAuthPage = isAuthPathname(pathName);
+
+  // Ruta no permitida / sin sesión / aún sin verificar: no se monta nada (ni sidebar
+  // ni página), así no se ve ni siquiera un instante ni se disparan sus peticiones.
+  if (routeAccess !== "allowed") return null;
 
   return (
     <div className={isAuthPage ? "auth-page-shell" : "admin-layout"}>

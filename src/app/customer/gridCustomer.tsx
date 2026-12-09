@@ -3,7 +3,17 @@
 import styles from "./customer.module.css";
 import gridStyles from "@/app/shared/styles/grid-cells.module.css";
 import { GridColDef } from "@mui/x-data-grid";
-import { Mail, Phone, Trash2 } from "lucide-react";
+import {
+  Headset,
+  Mail,
+  Phone,
+  ShieldCheck,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Truck,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 
 function initialsFromName(name?: string, lastname?: string) {
@@ -45,15 +55,19 @@ function avatarTone(id: unknown) {
   return tones[Math.abs(n) % tones.length];
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administrador",
-  support: "Soporte",
-  provider: "Proveedor",
-  cashier: "Cajero",
+const ROLE_TAGS: Record<
+  string,
+  { label: string; className: string; Icon: LucideIcon }
+> = {
+  admin: { label: "Administrador", className: styles.roleAdmin, Icon: ShieldCheck },
+  support: { label: "Soporte", className: styles.roleSupport, Icon: Headset },
+  provider: { label: "Proveedor", className: styles.roleProvider, Icon: Truck },
+  cashier: { label: "Cajero", className: styles.roleCashier, Icon: Store },
+  customer: { label: "Cliente", className: styles.roleCustomer, Icon: ShoppingBag },
 };
 
-function roleLabel(role?: string) {
-  return ROLE_LABELS[String(role || "")] ?? "Cliente registrado";
+function roleTag(role?: string) {
+  return ROLE_TAGS[String(role || "")] ?? ROLE_TAGS.customer;
 }
 
 export type CustomerRow = {
@@ -123,9 +137,15 @@ const GridCustomer = ({
                   <span className={styles.identityName}>
                     {fullName(name, lastname)}
                   </span>
-                  <span className={styles.identityMeta}>
-                    {roleLabel(params.row?.role)}
-                  </span>
+                  {(() => {
+                    const { label, className, Icon } = roleTag(params.row?.role);
+                    return (
+                      <span className={`${styles.identityMeta} ${className}`}>
+                        <Icon size={12} strokeWidth={2.4} aria-hidden />
+                        {label}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
             );

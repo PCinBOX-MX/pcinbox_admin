@@ -1351,6 +1351,8 @@ export default function usePos() {
   const { isAdmin, hydrated, can } = usePermissions();
   const { searchParams, setQueryParams } = useQueryParams();
 
+  // El cajero no ve la pestaña Caja (corte/apertura/impresora): solo admin y support.
+  const canCashTab = can("pos.cash");
   const tabFromUrl = parsePosTab(searchParams.get("tab"));
   const [tab, setTabState] = useState<PosTab>(tabFromUrl);
   const tabSyncLockRef = useRef(false);
@@ -1366,6 +1368,7 @@ export default function usePos() {
 
   const setTab = useCallback(
     (next: PosTab) => {
+      if (next === "caja" && hydrated && !canCashTab) return;
       if (next === tab) {
         // Re-click: solo anclar al inicio del POS (sin pelear con la URL).
         if (typeof window !== "undefined") {
@@ -1394,8 +1397,13 @@ export default function usePos() {
         });
       }
     },
-    [setQueryParams, tab],
+    [setQueryParams, tab, hydrated, canCashTab],
   );
+
+  // URL directa (?tab=caja) o sesión previa: regresa al cajero a Cobrar.
+  useEffect(() => {
+    if (hydrated && !canCashTab && tab === "caja") setTab("cobrar");
+  }, [hydrated, canCashTab, tab, setTab]);
 
   const [branches, setBranches] = useState<PosBranch[]>([]);
   // null hasta hidratar localStorage (evita mismatch SSR).
@@ -1534,6 +1542,12 @@ export default function usePos() {
   const [historyStatus, setHistoryStatus] = useState(
     () => searchParams.get("hStatus") || "",
   );
+  const [historyCashier, setHistoryCashier] = useState(
+    () => searchParams.get("hCashier") || "",
+  );
+  const [cashierOptions, setCashierOptions] = useState<
+    { idUser: number; name: string }[]
+  >([]);
   const [detailSale, setDetailSale] = useState<PosSale | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const cancelPasswordRef = useRef("");
@@ -5822,6 +5836,7 @@ export default function usePos() {
         from?: string;
         to?: string;
         status?: string;
+        cashier?: string;
       },
     ) => {
       setHistoryLoading(true);
@@ -5831,6 +5846,7 @@ export default function usePos() {
         const fromDay = overrides?.from ?? historyFrom;
         const toDay = overrides?.to ?? historyTo;
         const status = overrides?.status ?? historyStatus;
+        const cashier = overrides?.cashier ?? historyCashier;
 
         const params = new URLSearchParams({
           page: String(page),
@@ -5840,6 +5856,7 @@ export default function usePos() {
         if (folio) params.set("folio", folio);
         if (customer) params.set("customerName", customer);
         if (status) params.set("status", status);
+        if (cashier) params.set("cashierUserId", cashier);
         if (fromDay) {
           const start = new Date(`${fromDay}T00:00:00`);
           if (!Number.isNaN(start.getTime())) {
@@ -5872,6 +5889,7 @@ export default function usePos() {
       historyFrom,
       historyTo,
       historyStatus,
+      historyCashier,
       requestGet,
     ],
   );
@@ -5889,6 +5907,7 @@ export default function usePos() {
     from: historyFrom,
     to: historyTo,
     status: historyStatus,
+    cashier: historyCashier,
   });
   historyFiltersRef.current = {
     folio: historyFolio,
@@ -5896,6 +5915,7 @@ export default function usePos() {
     from: historyFrom,
     to: historyTo,
     status: historyStatus,
+    cashier: historyCashier,
   };
   const historySearchParamsRef = useRef(searchParams);
   historySearchParamsRef.current = searchParams;
@@ -5910,6 +5930,7 @@ export default function usePos() {
         f.from,
         f.to,
         f.status,
+        f.cashier,
         branchId ?? "",
       ].join("|");
     },
@@ -5923,13 +5944,15 @@ export default function usePos() {
     const from = historyFiltersRef.current.from;
     const to = historyFiltersRef.current.to;
     const status = historyFiltersRef.current.status;
+    const cashier = historyFiltersRef.current.cashier;
     const sp = historySearchParamsRef.current;
     if (
       folio === (sp.get("hFolio") || "") &&
       customer === (sp.get("hCustomer") || "") &&
       from === (sp.get("hFrom") || "") &&
       to === (sp.get("hTo") || "") &&
-      status === (sp.get("hStatus") || "")
+      status === (sp.get("hStatus") || "") &&
+      cashier === (sp.get("hCashier") || "")
     ) {
       return;
     }
@@ -5941,6 +5964,7 @@ export default function usePos() {
       hFrom: from || null,
       hTo: to || null,
       hStatus: status || null,
+      hCashier: cashier || null,
     });
   }, [setQueryParams]);
 
@@ -5952,10 +5976,18 @@ export default function usePos() {
       const from = historyFiltersRef.current.from;
       const to = historyFiltersRef.current.to;
       const status = historyFiltersRef.current.status;
+      const cashier = historyFiltersRef.current.cashier;
       const key = historyFilterFetchKey(page);
       if (historyLastFetchKeyRef.current === key) return;
       historyLastFetchKeyRef.current = key;
-      void loadHistoryRef.current(page, { folio, customer, from, to, status });
+      void loadHistoryRef.current(page, {
+        folio,
+        customer,
+        from,
+        to,
+        status,
+        cashier,
+      });
     },
     [historyFilterFetchKey],
   );
@@ -5981,12 +6013,14 @@ export default function usePos() {
       from: "",
       to: "",
       status: "",
+      cashier: "",
     };
     setHistoryFolio("");
     setHistoryCustomer("");
     setHistoryFrom("");
     setHistoryTo("");
     setHistoryStatus("");
+    setHistoryCashier("");
     historySelfSyncRef.current = true;
     historyLastFetchKeyRef.current = historyFilterFetchKey(1);
     setQueryParams({
@@ -5996,6 +6030,7 @@ export default function usePos() {
       hFrom: null,
       hTo: null,
       hStatus: null,
+      hCashier: null,
     });
     void loadHistoryRef.current(1, {
       folio: "",
@@ -6003,6 +6038,7 @@ export default function usePos() {
       from: "",
       to: "",
       status: "",
+      cashier: "",
     });
     window.setTimeout(() => {
       historySuppressLiveRef.current = false;
@@ -6023,6 +6059,7 @@ export default function usePos() {
     searchParams.get("hFrom"),
     searchParams.get("hTo"),
     searchParams.get("hStatus"),
+    searchParams.get("hCashier"),
   ].join("|");
 
   useEffect(() => {
@@ -6037,11 +6074,13 @@ export default function usePos() {
     const from = searchParams.get("hFrom") || "";
     const to = searchParams.get("hTo") || "";
     const status = searchParams.get("hStatus") || "";
+    const cashier = searchParams.get("hCashier") || "";
     setHistoryFolio(folio);
     setHistoryCustomer(customer);
     setHistoryFrom(from);
     setHistoryTo(to);
     setHistoryStatus(status);
+    setHistoryCashier(cashier);
     historyLastFetchKeyRef.current = [
       page,
       folio,
@@ -6049,9 +6088,17 @@ export default function usePos() {
       from,
       to,
       status,
+      cashier,
       branchId ?? "",
     ].join("|");
-    void loadHistoryRef.current(page, { folio, customer, from, to, status });
+    void loadHistoryRef.current(page, {
+      folio,
+      customer,
+      from,
+      to,
+      status,
+      cashier,
+    });
   }, [tab, branchId, historyQueryKey, searchParams]);
 
   // Text: URL pronto (persistencia), fetch con debounce más largo
@@ -6094,9 +6141,29 @@ export default function usePos() {
     historyFrom,
     historyTo,
     historyStatus,
+    historyCashier,
     persistHistoryFiltersUrl,
     fetchHistoryWithLocalFilters,
   ]);
+
+  // Cajeros con cobros (solo admin/support; para el cajero el backend responde 403).
+  useEffect(() => {
+    if (tab !== "historial") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await requestGetRef.current("/pos/cashiers", {
+          silent: true,
+        });
+        if (!cancelled) setCashierOptions(res?.data?.data || []);
+      } catch {
+        if (!cancelled) setCashierOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   const loadWarranties = useCallback(
     async (
@@ -7404,6 +7471,9 @@ export default function usePos() {
     setHistoryTo,
     historyStatus,
     setHistoryStatus,
+    historyCashier,
+    setHistoryCashier,
+    cashierOptions,
     loadHistory,
     goHistoryPage,
     clearHistoryFilters,
