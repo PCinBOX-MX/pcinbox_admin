@@ -45,6 +45,17 @@ function avatarTone(id: unknown) {
   return tones[Math.abs(n) % tones.length];
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  admin: "Administrador",
+  support: "Soporte",
+  provider: "Proveedor",
+  cashier: "Cajero",
+};
+
+function roleLabel(role?: string) {
+  return ROLE_LABELS[String(role || "")] ?? "Cliente registrado";
+}
+
 export type CustomerRow = {
   idUser?: number | string;
   name?: string;
@@ -113,11 +124,7 @@ const GridCustomer = ({
                     {fullName(name, lastname)}
                   </span>
                   <span className={styles.identityMeta}>
-                    {params.row?.role === "admin"
-                      ? "Administrador"
-                      : params.row?.role === "provider"
-                        ? "Proveedor"
-                        : "Cliente registrado"}
+                    {roleLabel(params.row?.role)}
                   </span>
                 </div>
               </div>
