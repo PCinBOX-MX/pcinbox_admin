@@ -196,7 +196,7 @@ bullet("Teléfono: lada + 10 dígitos (cliente guest en mostrador).");
 h3("Cotización → carrito");
 bullet("Campo número de cotización + Cargar / Desvincular.");
 bullet(
-  "GET /pos/quotes/:quoteNumber lee cotizaciones.linesJson (vigencia ~5 días).",
+  "GET /pos/quotes/:quoteNumber lee cotizaciones.linesJson (vigencia ~10 días).",
 );
 bullet(
   "Importa solo productos activos con stock; avisa Inactivos / Sin stock / Cantidad ajustada (lista con scroll).",
@@ -291,7 +291,7 @@ bullet("requiresSerial=true → capturar N series al cobrar.");
 bullet("warrantyMode: months | none | service_center (años se guardan como meses en DB).");
 
 h2("3.4 Cotización");
-bullet("Vigencia 5 días; PDF/líneas pueden purgarse → ya no rehidratable (410).");
+bullet("Vigencia 10 días; PDF/líneas pueden purgarse → ya no rehidratable (410).");
 bullet("Vincula quoteNumber a la venta cuando se cobra desde cotización.");
 
 // ── Drivers ──────────────────────────────────────────────

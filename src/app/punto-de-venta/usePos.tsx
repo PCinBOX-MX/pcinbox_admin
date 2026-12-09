@@ -3722,7 +3722,7 @@ export default function usePos() {
             title: "No se pudo cargar",
             message:
               res?.data?.message ||
-              "No se pudo cargar la cotización. Verifica el número o pide una cotización nueva (vigencia 5 días).",
+              "No se pudo cargar la cotización. Verifica el número o pide una cotización nueva (vigencia 10 días).",
           });
           return;
         }
@@ -3744,7 +3744,7 @@ export default function usePos() {
           message:
             apiMessage ||
             (isExpired || isMissing
-              ? "Los PDF de cotización se eliminan automáticamente a los 5 días desde su creación, por lo que ya no se pueden cargar sus productos al POS. Solicita una cotización nueva desde la tienda."
+              ? "Los PDF de cotización se eliminan automáticamente a los 10 días desde su creación, por lo que ya no se pueden cargar sus productos al POS. Solicita una cotización nueva desde la tienda."
               : e?.message || "No se encontró la cotización."),
         });
       } finally {

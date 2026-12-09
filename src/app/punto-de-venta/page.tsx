@@ -1206,7 +1206,7 @@ export default function PuntoDeVentaPage() {
                 <div className={styles.quoteBox}>
                   <div className={styles.manualHead}>
                     <strong>Cotización</strong>
-                    <span>Vigencia 5 días. Carga productos al carrito.</span>
+                    <span>Vigencia 10 días. Carga productos al carrito.</span>
                   </div>
                   {pos.quotePageAlert ? (
                     <div
