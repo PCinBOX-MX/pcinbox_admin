@@ -8,7 +8,6 @@ import { RequestOptions } from "./request-options";
 import { resolveApiErrorMessage } from "@/app/utils/apiErrorMessage";
 import { isVoluntaryLogoutPending } from "@/app/utils/sessionAuth";
 import { clearLocalStorageKeepingDevicePrefs } from "@/app/utils/clearLocalStorageKeepingDevicePrefs";
-import { getAdminMemoryToken } from "@/app/utils/authMemory";
 
 export type { RequestOptions };
 
@@ -19,10 +18,8 @@ export const proveedoresApi = axios.create({
 
 proveedoresApi.interceptors.request.use(
   (config) => {
-    const token = getAdminMemoryToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+    // Sesión solo por cookie httpOnly; la cabecera protege las mutaciones contra CSRF.
+    config.headers["X-PCINBOX-Client"] = "1";
     return config;
   },
   (error) => Promise.reject(error),

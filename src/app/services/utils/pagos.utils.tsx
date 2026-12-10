@@ -8,7 +8,6 @@ import { RequestOptions } from "./request-options";
 import { resolveApiErrorMessage } from "@/app/utils/apiErrorMessage";
 import { isVoluntaryLogoutPending } from "@/app/utils/sessionAuth";
 import { clearLocalStorageKeepingDevicePrefs } from "@/app/utils/clearLocalStorageKeepingDevicePrefs";
-import { getAdminMemoryToken } from "@/app/utils/authMemory";
 
 export const pagosApi = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL_PAGOS,
@@ -17,10 +16,8 @@ export const pagosApi = axios.create({
 
 pagosApi.interceptors.request.use(
   (config) => {
-    const token = getAdminMemoryToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+    // Sesión solo por cookie httpOnly; la cabecera protege las mutaciones contra CSRF.
+    config.headers["X-PCINBOX-Client"] = "1";
     return config;
   },
   (error) => Promise.reject(error),

@@ -8,7 +8,6 @@ import { useCallback } from "react";
 import { RequestOptions } from "./request-options";
 import { isVoluntaryLogoutPending } from "@/app/utils/sessionAuth";
 import { clearLocalStorageKeepingDevicePrefs } from "@/app/utils/clearLocalStorageKeepingDevicePrefs";
-import { getAdminMemoryToken } from "@/app/utils/authMemory";
 
 const mainApi = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
@@ -17,12 +16,8 @@ const mainApi = axios.create({
 
 mainApi.interceptors.request.use(
   (config) => {
-    // Preferir cookie httpOnly; Bearer solo desde memoria (nunca localStorage).
+    // Sesión solo por cookie httpOnly; la cabecera protege las mutaciones contra CSRF.
     config.headers["X-PCINBOX-Client"] = "1";
-    const token = getAdminMemoryToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
     return config;
   },
   (error) => Promise.reject(error),

@@ -10,7 +10,6 @@ import {
 } from "../constants/permissions";
 import { useTheContext } from "./global.hook";
 import { clearVoluntaryLogout } from "../utils/sessionAuth";
-import { setAdminMemoryToken } from "../utils/authMemory";
 
 /** Identificador estable de este navegador (para limitar envíos de códigos por dispositivo). */
 function getDeviceId(): string {
@@ -84,10 +83,9 @@ const useLogin = () => {
       const role = normalizeAdminRole(data?.data?.role);
       if (role === "admin" || role === "support" || role === "cashier") {
         clearVoluntaryLogout();
-        // Cookie httpOnly + JWT/email en memoria (no identidad en localStorage).
+        // Sesión solo por cookie httpOnly (el JWT no se guarda en JavaScript).
         localStorage.removeItem("token");
         localStorage.removeItem("email");
-        setAdminMemoryToken(data?.data?.token || data?.token || null);
         persistAdminRole(role);
         // Se mantiene el bloqueo y la carga hasta que la navegación termine.
         setRedirecting(true);

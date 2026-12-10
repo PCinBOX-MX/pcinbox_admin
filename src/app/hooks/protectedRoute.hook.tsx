@@ -3,11 +3,6 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import UtilsService from "../services/utils";
 import {
-  clearAdminMemoryToken,
-  getAdminMemoryToken,
-  setAdminMemoryToken,
-} from "../utils/authMemory";
-import {
   homePathForRole,
   isPathAllowedForRole,
   normalizeAdminRole,
@@ -33,15 +28,6 @@ export default function useProtectedRoute(pathname: string) {
           const role = normalizeAdminRole(resp.data?.data?.role);
           if (role === "admin" || role === "support" || role === "cashier") {
             persistAdminRole(role);
-            if (!getAdminMemoryToken()) {
-              try {
-                const tokenResp = await requestGet("/user/accessToken");
-                const token = tokenResp?.data?.data?.token;
-                if (token) setAdminMemoryToken(token);
-              } catch {
-                // Cookie basta para API principal.
-              }
-            }
             if (pathname === "/features/auth/Login" || pathname === "/") {
               router.replace(homePathForRole(role));
             } else if (!isPathAllowedForRole(role, pathname)) {
@@ -56,7 +42,6 @@ export default function useProtectedRoute(pathname: string) {
       }
 
       if (cancelled) return;
-      clearAdminMemoryToken();
       if (pathname !== "/features/auth/Login") {
         router.replace("/features/auth/Login");
       }

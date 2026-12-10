@@ -9,7 +9,6 @@ import {
   clearVoluntaryLogout,
   markVoluntaryLogout,
 } from "@/app/utils/sessionAuth";
-import { clearAdminMemoryToken } from "@/app/utils/authMemory";
 
 const ROUTES_BY_TAB: Record<string, string> = {
   ventas: "/dashboard",
@@ -66,7 +65,6 @@ const useNavbar = () => {
       localStorage.removeItem("token");
       localStorage.removeItem("email");
       localStorage.removeItem("idUser");
-      clearAdminMemoryToken();
       clearAdminRole();
       clearAllQuerySessions();
 

@@ -11,7 +11,6 @@ import {
   normalizeAdminRole,
   persistAdminRole,
 } from "../constants/permissions";
-import { clearAdminMemoryToken } from "../utils/authMemory";
 
 export type RouteAccess = "checking" | "allowed" | "denied";
 
@@ -67,7 +66,6 @@ export default function useRouteAccess(pathname: string | null): RouteAccess {
       }
       if (!role) {
         // Sesión inexistente, vencida o cuenta desactivada: se limpia la sesión local.
-        clearAdminMemoryToken();
         clearAdminRole();
         verified = null;
         router.replace("/features/auth/Login");

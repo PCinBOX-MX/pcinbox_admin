@@ -10,34 +10,8 @@ import {
   roleHasPermission,
 } from "../constants/permissions";
 import UtilsService from "../services/utils";
-import { getAdminMemoryToken } from "../utils/authMemory";
 
 export { clearAdminRole, persistAdminRole, readAdminRole } from "../constants/permissions";
-
-/** Fallback: JWT en memoria (solo UI; la verdad es DB vía /user/session). */
-export function roleFromToken(): AdminRole | null {
-  if (typeof window === "undefined") return null;
-  const token = getAdminMemoryToken();
-  if (!token || !token.includes(".")) return null;
-  try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return null;
-    const json = atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/"));
-    const payload = JSON.parse(json) as {
-      role?: string;
-      rol?: string;
-      data?: { role?: string; rol?: string };
-    };
-    return normalizeAdminRole(
-      payload.role ||
-        payload.rol ||
-        payload.data?.role ||
-        payload.data?.rol,
-    );
-  } catch {
-    return null;
-  }
-}
 
 export default function usePermissions() {
   const [role, setRole] = useState<AdminRole | null>(null);
@@ -49,7 +23,7 @@ export default function usePermissions() {
 
     const hydrate = async () => {
       // Cache local solo para primer paint; se corrige con /user/session.
-      let resolved = readAdminRole() || roleFromToken();
+      let resolved = readAdminRole();
       if (!cancelled && resolved) {
         setRole(resolved);
         setHydrated(true);
