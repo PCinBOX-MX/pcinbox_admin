@@ -1074,7 +1074,7 @@ export default function PuntoDeVentaPage() {
                 </div>
               </div>
             ) : null}
-            {pos.cashOpen && pos.cashExpected != null ? (
+            {pos.cashOpen && (pos.cashExpected != null || !canCashTab) ? (
               <div
                 className={`${styles.cashBanner} ${styles.cashBannerOk}`}
                 role="status"

@@ -2156,7 +2156,6 @@ export default function usePos() {
   );
 
   const openCash = useCallback(async () => {
-    if (!can("pos.cash")) return;
     if (!branchId) return;
     setCashBusy(true);
     try {
@@ -2192,7 +2191,8 @@ export default function usePos() {
       }
       await loadCashStatus({ retries: 2 });
       setQueryParams({ cPage: null });
-      await loadCashSessions(1);
+      // El cajero no ve el historial de sesiones (pestaña Caja): solo admin/soporte.
+      if (can("pos.cash")) await loadCashSessions(1);
       const alreadyOpen = Boolean(opened?.alreadyOpen);
       setDataModal({
         isOpen: true,
