@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryParams } from "../hooks/useQueryParams";
 import TableComponent from "../shared/components/especific/table/TableComponent";
 import GridCustomer, { CustomerRow } from "./gridCustomer";
+import CreateUserDialog, { type NewUserData } from "./CreateUserDialog";
+import ResetPasswordDialog from "./ResetPasswordDialog";
+import EditCashierDialog from "./EditCashierDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
 import ProveedoresUtils from "../services/utils/proveedores.utils";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
@@ -11,13 +14,14 @@ import ModernPagination from "../shared/components/common/paginator/ModernPagina
 import AdminRefreshButton from "../shared/components/common/buttons/AdminRefreshButton";
 import AdminRefreshablePanel from "../shared/components/common/layout/AdminRefreshablePanel";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
-import { TextField, Alert } from "@mui/material";
+import { TextField, Alert, MenuItem } from "@mui/material";
 import {
   Filter,
   RefreshCw,
   Search,
   UserCheck,
   UserMinus,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -45,6 +49,12 @@ const Customer = () => {
   const { setDataModal } = useTheContext();
   const { can } = usePermissions();
   const canDeactivate = can("users.deactivate");
+  const canCreate = can("users.create");
+  const canResetPassword = can("users.reset_password");
+  const canEdit = can("users.edit");
+  const [editTarget, setEditTarget] = useState<CustomerRow | null>(null);
+  const [resetTarget, setResetTarget] = useState<CustomerRow | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const { nextSequence, isCurrent } = useRequestSequence();
   const [dataRows, setDataRows] = useState<CustomerRow[]>([]);
   const [totalRows, setTotalRows] = useState(0);
@@ -54,11 +64,17 @@ const Customer = () => {
   const { searchParams, setQueryParams } = useQueryParams();
   const shouldSkipInitialUrlWrite = useSkipInitialUrlWrite();
   const searchParam = searchParams.get("search") || "";
+  const roleParam = ((v) => (v === "cashier" || v === "customer" ? v : ""))(
+    searchParams.get("role"),
+  );
   const pageParam = resolvePageParam(searchParams.get("page"), 1);
   const pageSizeParam = resolvePageSizeParam(searchParams.get("pageSize"), 25);
 
   const [search, setSearch] = useState(searchParam);
   const [debouncedSearch, setDebouncedSearch] = useState(searchParam);
+  const [roleFilter, setRoleFilter] = useState<"" | "cashier" | "customer">(
+    roleParam,
+  );
   const [page, setPage] = useState(pageParam);
   const [pageSize, setPageSize] = useState(pageSizeParam);
   const [loading, setLoading] = useState(false);
@@ -69,6 +85,7 @@ const Customer = () => {
       setSearch(searchParam);
       setDebouncedSearch(searchParam);
     }
+    if (roleParam !== roleFilter) setRoleFilter(roleParam);
     if (pageParam !== page) setPage(pageParam);
     if (pageSizeParam !== pageSize) setPageSize(pageSizeParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,10 +95,11 @@ const Customer = () => {
     if (shouldSkipInitialUrlWrite()) return;
     setQueryParams({
       search: debouncedSearch,
+      role: roleFilter,
       page,
       pageSize,
     });
-  }, [debouncedSearch, page, pageSize, setQueryParams, shouldSkipInitialUrlWrite]);
+  }, [debouncedSearch, roleFilter, page, pageSize, setQueryParams, shouldSkipInitialUrlWrite]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -103,6 +121,7 @@ const Customer = () => {
         pageSize: String(pageSize),
       });
       if (debouncedSearch) params.set("search", debouncedSearch);
+      if (roleFilter) params.set("role", roleFilter);
 
       const resp = await requestGetProveedores(
         `/listUsers?${params.toString()}`,
@@ -136,6 +155,7 @@ const Customer = () => {
     page,
     pageSize,
     debouncedSearch,
+    roleFilter,
     requestGetProveedores,
     nextSequence,
     isCurrent,
@@ -144,6 +164,67 @@ const Customer = () => {
   useEffect(() => {
     void loadCustomers();
   }, [loadCustomers]);
+
+  /** Modal de estado (éxito / error) de las acciones de los diálogos. */
+  const showStatus = useCallback(
+    (type: "success" | "error", title: string, content: string) => {
+      const close = () =>
+        setDataModal((prev) => ({ ...prev, isOpen: false, loading: false }));
+      setDataModal({
+        isOpen: true,
+        type,
+        title,
+        content,
+        showActions: true,
+        showCancel: false,
+        loading: false,
+        onClose: close,
+        onConfirm: close,
+      });
+    },
+    [setDataModal],
+  );
+
+  /** Ejecuta la acción; muestra el modal de estado y marca el error como ya notificado. */
+  const runWithStatus = useCallback(
+    async (
+      action: () => Promise<void>,
+      ok: { title: string; content: string },
+      failTitle: string,
+      failFallback: string,
+    ) => {
+      try {
+        await action();
+      } catch (err) {
+        const message = resolveApiErrorMessage(err, failFallback);
+        showStatus("error", failTitle, message);
+        throw Object.assign(new Error(message), { handled: true });
+      }
+      showStatus("success", ok.title, ok.content);
+    },
+    [showStatus],
+  );
+
+  const createUser = useCallback(
+    async (data: NewUserData) => {
+      const label = data.role === "cashier" ? "cajero" : "cliente";
+      await runWithStatus(
+        async () => {
+          await requestPostProveedores(data, "/createUser", { silent: true });
+          setCreateOpen(false);
+          setPage(1);
+          await loadCustomers();
+        },
+        {
+          title: "Usuario creado",
+          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${data.email.trim()}).`,
+        },
+        "No se pudo crear el usuario",
+        "No pudimos crear el usuario. Intenta de nuevo.",
+      );
+    },
+    [requestPostProveedores, loadCustomers, runWithStatus],
+  );
 
   const closeModal = useCallback(() => {
     setDataModal((prev) => {
@@ -236,6 +317,10 @@ const Customer = () => {
   const { columns } = GridCustomer({
     rows: { data: dataRows, totalRows },
     canDeactivate,
+    canResetPassword,
+    onResetPassword: setResetTarget,
+    canEdit,
+    onEdit: setEditTarget,
     deactivatingId,
     onDeleteAccount: promptDeleteAccount,
   });
@@ -284,11 +369,23 @@ const Customer = () => {
       title="Clientes"
       subtitle="Usuarios registrados en la plataforma"
       actions={
-        <AdminRefreshButton
-          onClick={reloadCustomers}
-          loading={loading}
-          label="Sincronizar"
-        />
+        <>
+          {canCreate ? (
+            <button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => setCreateOpen(true)}
+            >
+              <UserPlus size={16} />
+              Agregar Usuario
+            </button>
+          ) : null}
+          <AdminRefreshButton
+            onClick={reloadCustomers}
+            loading={loading}
+            label="Sincronizar"
+          />
+        </>
       }
       filters={
         <>
@@ -311,16 +408,32 @@ const Customer = () => {
                 ),
               }}
             />
+            <TextField
+              select
+              size="small"
+              label="Tipo de usuario"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value as "" | "cashier" | "customer");
+                setPage(1);
+              }}
+              sx={adminFieldSx}
+            >
+              <MenuItem value="">Todos</MenuItem>
+              <MenuItem value="cashier">Cajeros</MenuItem>
+              <MenuItem value="customer">Clientes</MenuItem>
+            </TextField>
             <button
               type="button"
               className="admin-btn-ghost"
               onClick={() => {
                 setSearch("");
+                setRoleFilter("");
                 setDebouncedSearch("");
                 setPage(1);
-                setQueryParams({ search: "", page: 1 });
+                setQueryParams({ search: "", role: "", page: 1 });
               }}
-              disabled={!search && !debouncedSearch}
+              disabled={!search && !debouncedSearch && !roleFilter}
             >
               <X size={16} />
               Limpiar
@@ -434,6 +547,69 @@ const Customer = () => {
           </AdminRefreshablePanel>
         </>
       )}
+      <EditCashierDialog
+        target={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSubmit={async (values) => {
+          if (editTarget?.idUser == null) return;
+          await runWithStatus(
+            async () => {
+              await requestPostProveedores(
+                values,
+                `/updateCashier/${encodeURIComponent(String(editTarget.idUser))}`,
+                { silent: true },
+              );
+            },
+            {
+              title: "Cajero actualizado",
+              content: "Los cambios se guardaron correctamente.",
+            },
+            "No se pudieron guardar los cambios",
+            "No pudimos guardar los cambios. Intenta de nuevo.",
+          );
+          setDataRows((prev) =>
+            prev.map((row) =>
+              String(row.idUser) === String(editTarget.idUser)
+                ? {
+                    ...row,
+                    name: values.name.trim(),
+                    lastname: values.lastname.trim(),
+                    email: values.email.trim().toLowerCase(),
+                    phone: values.phone.trim(),
+                  }
+                : row,
+            ),
+          );
+        }}
+      />
+      <ResetPasswordDialog
+        target={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onSubmit={async (password, confirmPassword) => {
+          if (resetTarget?.idUser == null) return;
+          await runWithStatus(
+            async () => {
+              await requestPostProveedores(
+                { password, confirmPassword },
+                `/resetCashierPassword/${encodeURIComponent(String(resetTarget.idUser))}`,
+                { silent: true },
+              );
+            },
+            {
+              title: "Contraseña restablecida",
+              content:
+                "La nueva contraseña ya está activa. Se muestra en el cuadro para que se la compartas al cajero.",
+            },
+            "No se pudo restablecer la contraseña",
+            "No pudimos restablecer la contraseña. Intenta de nuevo.",
+          );
+        }}
+      />
+      <CreateUserDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSubmit={createUser}
+      />
     </AdminPageShell>
   );
 };

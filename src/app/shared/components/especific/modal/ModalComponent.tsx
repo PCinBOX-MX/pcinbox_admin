@@ -38,6 +38,17 @@ const ModalComponent = ({
   confirmLabel?: string;
   cancelLabel?: string;
 }) => {
+  // Si onConfirm devuelve una promesa, el modal muestra la carga por sí solo
+  // (aunque quien lo abrió no haya puesto loading) hasta que termine.
+  const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const isLoading = loading || busy;
   const [isVisible, setIsVisible] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -106,7 +117,7 @@ const ModalComponent = ({
   }, [isOpen, type]);
 
   useEffect(() => {
-    if (!loading) return;
+    if (!isLoading) return;
 
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -115,10 +126,10 @@ const ModalComponent = ({
 
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [loading]);
+  }, [isLoading]);
 
   const handleClose = () => {
-    if (loading) return;
+    if (isLoading) return;
     if (initialSnapshot.current !== null) {
       const currentSnapshot = getSnapshot();
       if (currentSnapshot !== null && currentSnapshot !== initialSnapshot.current) {
@@ -130,7 +141,7 @@ const ModalComponent = ({
   };
 
   const forceClose = () => {
-    if (loading) return;
+    if (isLoading) return;
     setIsVisible(false);
     setShowConfirmClose(false);
     setTimeout(() => {
@@ -139,9 +150,16 @@ const ModalComponent = ({
   };
 
   const handleConfirm = () => {
-    if (loading) return;
-    if (onConfirm) {
-      onConfirm();
+    if (isLoading) return;
+    if (!onConfirm) return;
+    const result = onConfirm() as unknown;
+    if (result && typeof (result as Promise<unknown>).then === "function") {
+      setBusy(true);
+      void (result as Promise<unknown>)
+        .catch(() => undefined)
+        .finally(() => {
+          if (mountedRef.current) setBusy(false);
+        });
     }
   };
 
@@ -190,9 +208,10 @@ const ModalComponent = ({
   const hideCancel = cancelLabel === "Cerrar";
   // "Volver" / "Entendido" son acciones visibles, con el mismo estilo del botón primario.
   const backAsPrimary = cancelLabel === "Volver" || cancelLabel === "Entendido";
-  const showActionBar = (showActions && !closeOnlyConfirm) || loading;
+  const showActionBar = (showActions && !closeOnlyConfirm) || isLoading;
   const inlineHeader = headerLayout === "inline";
-  const confirmButtonLabel = loading
+  const busyLabel = "Procesando, espera un momento…";
+  const confirmButtonLabel = isLoading
     ? "Procesando…"
     : confirmLabel || "Aceptar";
 
@@ -208,7 +227,7 @@ const ModalComponent = ({
         disableAutoFocus
         onClose={(_, reason) => {
           // Bloquear backdrop / Escape mientras loading (p. ej. import Excel).
-          if (loading) return;
+          if (isLoading) return;
           if (reason === "backdropClick" || reason === "escapeKeyDown") {
             handleClose();
             return;
@@ -226,7 +245,7 @@ const ModalComponent = ({
             sx: {
               backgroundColor: "rgba(15, 23, 42, 0.6)",
               backdropFilter: "blur(4px)",
-              pointerEvents: loading ? "none" : "auto",
+              pointerEvents: isLoading ? "none" : "auto",
             }
           }
         }}
@@ -310,7 +329,7 @@ const ModalComponent = ({
               </Typography>
               <button
                 onClick={handleClose}
-                disabled={loading}
+                disabled={isLoading}
                 className="admin-modal-close"
                 aria-label="Cerrar modal"
               >
@@ -322,7 +341,7 @@ const ModalComponent = ({
               <div style={{ display: "flex", justifyContent: "flex-end", flexShrink: 0, padding: "12px 16px 0 0" }}>
                 <button
                   onClick={handleClose}
-                  disabled={loading}
+                  disabled={isLoading}
                   className="admin-modal-close"
                   aria-label="Cerrar modal"
                 >
@@ -369,18 +388,25 @@ const ModalComponent = ({
                 margin: 0,
                 padding: 0,
                 width: "100%",
-                opacity: loading ? 0.55 : 1,
-                pointerEvents: loading ? "none" : "auto",
+                opacity: isLoading ? 0.55 : 1,
+                pointerEvents: isLoading ? "none" : "auto",
                 transition: "opacity 0.2s ease",
-                filter: loading ? "grayscale(0.15)" : "none",
+                filter: isLoading ? "grayscale(0.15)" : "none",
               }}
-              aria-hidden={loading}
+              aria-hidden={isLoading}
             >
               {content}
             </div>
           </div>
 
-          {loading && (
+          {isLoading && (
+            <div className="admin-modal-busy-overlay" role="status" aria-live="polite">
+              <span className="admin-modal-busy-spinner" aria-hidden />
+              <span>{busyLabel}</span>
+            </div>
+          )}
+
+          {isLoading && (
             <div className="admin-modal-loading-warning" role="status" aria-live="polite">
               <AlertTriangle size={16} strokeWidth={2.4} aria-hidden />
               <span>
@@ -394,7 +420,7 @@ const ModalComponent = ({
             <div className="admin-modal-actions">
               {showCancel && !hideCancel ? (
                 <button
-                  disabled={loading}
+                  disabled={isLoading}
                   className={backAsPrimary ? "admin-modal-btn-confirm" : "admin-modal-btn-cancel"}
                   style={backAsPrimary ? { padding: "12px 28px", minWidth: 148 } : undefined}
                   onClick={handleClose}
@@ -403,8 +429,8 @@ const ModalComponent = ({
                 </button>
               ) : null}
               <button
-                disabled={loading}
-                className={`admin-modal-btn-confirm${loading ? " is-loading" : ""}`}
+                disabled={isLoading}
+                className={`admin-modal-btn-confirm${isLoading ? " is-loading" : ""}`}
                 style={{
                   padding: "12px 28px",
                   minWidth: 148,
@@ -413,18 +439,18 @@ const ModalComponent = ({
                   fontWeight: "600",
                   borderRadius: "10px",
                   border: "none",
-                  cursor: loading ? "wait" : "pointer",
+                  cursor: isLoading ? "wait" : "pointer",
                   boxShadow: "0 8px 16px -8px rgba(187, 61, 75, 0.55)",
                   transition: "background-color 0.2s, opacity 0.2s",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 8,
-                  opacity: loading ? 0.92 : 1,
+                  opacity: isLoading ? 0.92 : 1,
                 }}
                 onClick={handleConfirm}
               >
-                {loading && (
+                {isLoading && (
                   <span className="admin-modal-spinner admin-modal-spinner--sm" aria-hidden />
                 )}
                 {confirmButtonLabel}

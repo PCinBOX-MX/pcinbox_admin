@@ -13,7 +13,7 @@ import useNavbar from "../navbar/useNavbar";
 import UtilsService from "@/app/services/utils";
 import usePermissions from "@/app/hooks/usePermissions";
 import { useSidebar } from "@/app/hooks/sidebar.context";
-import { NAV_PERMISSIONS } from "@/app/constants/permissions";
+import { NAV_PERMISSIONS, ROLE_LABELS } from "@/app/constants/permissions";
 
 const NAV_ITEMS = [
   { id: "ventas", label: "Ventas", href: "/dashboard", icon: LayoutDashboard },
@@ -53,7 +53,7 @@ const Sidebar = () => {
           className="admin-sidebar__logo"
         />
         <span className="admin-sidebar__badge">
-          {!hydrated ? "Admin" : role === "support" ? "Soporte" : "Admin"}
+          {!hydrated || !role ? "Admin" : ROLE_LABELS[role]}
         </span>
       </div>
 

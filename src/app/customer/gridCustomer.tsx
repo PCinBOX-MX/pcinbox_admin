@@ -3,7 +3,19 @@
 import styles from "./customer.module.css";
 import gridStyles from "@/app/shared/styles/grid-cells.module.css";
 import { GridColDef } from "@mui/x-data-grid";
-import { Mail, Phone, Trash2 } from "lucide-react";
+import {
+  Headset,
+  KeyRound,
+  Pencil,
+  Mail,
+  Phone,
+  ShieldCheck,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Truck,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 
 function initialsFromName(name?: string, lastname?: string) {
@@ -45,6 +57,21 @@ function avatarTone(id: unknown) {
   return tones[Math.abs(n) % tones.length];
 }
 
+const ROLE_TAGS: Record<
+  string,
+  { label: string; className: string; Icon: LucideIcon }
+> = {
+  admin: { label: "Administrador", className: styles.roleAdmin, Icon: ShieldCheck },
+  support: { label: "Soporte", className: styles.roleSupport, Icon: Headset },
+  provider: { label: "Proveedor", className: styles.roleProvider, Icon: Truck },
+  cashier: { label: "Cajero", className: styles.roleCashier, Icon: Store },
+  customer: { label: "Cliente", className: styles.roleCustomer, Icon: ShoppingBag },
+};
+
+function roleTag(role?: string) {
+  return ROLE_TAGS[String(role || "")] ?? ROLE_TAGS.customer;
+}
+
 export type CustomerRow = {
   idUser?: number | string;
   name?: string;
@@ -62,6 +89,10 @@ type GridCustomerProps = {
     data: CustomerRow[];
   };
   canDeactivate?: boolean;
+  canResetPassword?: boolean;
+  canEdit?: boolean;
+  onEdit?: (row: CustomerRow) => void;
+  onResetPassword?: (row: CustomerRow) => void;
   deactivatingId?: number | string | null;
   onDeleteAccount?: (row: CustomerRow) => void;
 };
@@ -69,6 +100,10 @@ type GridCustomerProps = {
 const GridCustomer = ({
   rows,
   canDeactivate = false,
+  canResetPassword = false,
+  canEdit = false,
+  onEdit,
+  onResetPassword,
   deactivatingId = null,
   onDeleteAccount,
 }: GridCustomerProps) => {
@@ -112,13 +147,15 @@ const GridCustomer = ({
                   <span className={styles.identityName}>
                     {fullName(name, lastname)}
                   </span>
-                  <span className={styles.identityMeta}>
-                    {params.row?.role === "admin"
-                      ? "Administrador"
-                      : params.row?.role === "provider"
-                        ? "Proveedor"
-                        : "Cliente registrado"}
-                  </span>
+                  {(() => {
+                    const { label, className, Icon } = roleTag(params.row?.role);
+                    return (
+                      <span className={`${styles.identityMeta} ${className}`}>
+                        <Icon size={12} strokeWidth={2.4} aria-hidden />
+                        {label}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
             );
@@ -195,12 +232,12 @@ const GridCustomer = ({
         },
       ];
 
-      if (canDeactivate) {
+      if (canDeactivate || canResetPassword || canEdit) {
         base.push({
           field: "actions",
           headerName: "Acciones",
-          minWidth: 120,
-          width: 130,
+          minWidth: 160,
+          width: 190,
           sortable: false,
           filterable: false,
           align: "center",
@@ -214,8 +251,44 @@ const GridCustomer = ({
               String(deactivatingId) === String(params.row?.idUser);
             const disabled = !isActive || isAdmin || busy;
 
+            const canReset =
+              canResetPassword && params.row?.role === "cashier" && isActive;
+            const canEditRow =
+              canEdit && params.row?.role === "cashier" && isActive;
             return (
-              <div className={`${styles.truncateCell} ${gridStyles.cell}`}>
+              <div
+                className={`${styles.truncateCell} ${gridStyles.cell}`}
+                style={{ display: "flex", gap: 6, justifyContent: "center" }}
+              >
+                {canEditRow ? (
+                  <button
+                    type="button"
+                    className={styles.actionDelete}
+                    title="Editar información"
+                    aria-label={`Editar a ${fullName(
+                      params.row?.name,
+                      params.row?.lastname,
+                    )}`}
+                    onClick={() => onEdit?.(params.row as CustomerRow)}
+                  >
+                    <Pencil size={16} strokeWidth={2.25} />
+                  </button>
+                ) : null}
+                {canReset ? (
+                  <button
+                    type="button"
+                    className={styles.actionDelete}
+                    title="Restablecer contraseña"
+                    aria-label={`Restablecer contraseña de ${fullName(
+                      params.row?.name,
+                      params.row?.lastname,
+                    )}`}
+                    onClick={() => onResetPassword?.(params.row as CustomerRow)}
+                  >
+                    <KeyRound size={16} strokeWidth={2.25} />
+                  </button>
+                ) : null}
+                {canDeactivate ? (
                 <button
                   type="button"
                   className={`${styles.actionDelete} ${
@@ -244,6 +317,7 @@ const GridCustomer = ({
                 >
                   <Trash2 size={16} strokeWidth={2.25} />
                 </button>
+                ) : null}
               </div>
             );
           },
@@ -252,7 +326,7 @@ const GridCustomer = ({
 
       return base;
     },
-    [rows, canDeactivate, deactivatingId, onDeleteAccount],
+    [rows, canDeactivate, canResetPassword, onResetPassword, canEdit, onEdit, deactivatingId, onDeleteAccount],
   );
 
   return {

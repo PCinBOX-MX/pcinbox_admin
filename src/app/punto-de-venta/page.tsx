@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   CircularProgress,
+  Dialog,
   MenuItem,
   TextField,
 } from "@mui/material";
@@ -36,6 +37,7 @@ import {
   Landmark,
   Truck,
   Pencil,
+  Store,
 } from "lucide-react";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
@@ -374,7 +376,11 @@ function conditionUiFromStored(cond: string): {
 
 
 export default function PuntoDeVentaPage() {
-  const { can, hydrated } = usePermissions();
+  const { can, hydrated, isCashier } = usePermissions();
+  const canCashTab = can("pos.cash");
+  const [blindCloseOpen, setBlindCloseOpen] = useState(false);
+  const [blindCounted, setBlindCounted] = useState("");
+  const [blindReason, setBlindReason] = useState("");
   const pos = usePos();
   // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
   const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
@@ -873,16 +879,18 @@ export default function PuntoDeVentaPage() {
               </span>
               Garantías
             </button>
-            <button
-              type="button"
-              className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
-              onClick={() => pos.setTab("caja")}
-            >
-              <span className={styles.posTabIcon}>
-                <Wallet size={15} strokeWidth={2.25} />
-              </span>
-              Caja
-            </button>
+            {canCashTab ? (
+              <button
+                type="button"
+                className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
+                onClick={() => pos.setTab("caja")}
+              >
+                <span className={styles.posTabIcon}>
+                  <Wallet size={15} strokeWidth={2.25} />
+                </span>
+                Caja
+              </button>
+            ) : null}
             <Link href="/punto-de-venta/links" className={styles.posTab}>
               <span className={styles.posTabIcon}>
                 <Link2 size={15} strokeWidth={2.25} />
@@ -933,7 +941,7 @@ export default function PuntoDeVentaPage() {
                   Reintentar
                 </button>
               ) : null}
-              {!(pos.cashLoading || pos.cashSync === "loading") &&
+              {!canCashTab ? null : !(pos.cashLoading || pos.cashSync === "loading") &&
               !pos.cashOpen &&
               pos.cashSync === "ready" ? (
                 <button
@@ -961,7 +969,7 @@ export default function PuntoDeVentaPage() {
                 title={
                   pos.qzSettings.printerName
                     ? "Abre el cajón físico (sin cobrar)"
-                    : "Primero elige impresora en la pestaña Caja"
+                    : "Primero elige impresora en la pestaña Caja (admin)"
                 }
                 onClick={() => void pos.testQzDrawer()}
               >
@@ -1007,13 +1015,15 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashLoading ? "Verificando…" : "Reintentar"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -1052,17 +1062,19 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashBusy ? "Abriendo…" : "Abrir caja"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
-            {pos.cashOpen && pos.cashExpected != null ? (
+            {pos.cashOpen && (pos.cashExpected != null || !canCashTab) ? (
               <div
                 className={`${styles.cashBanner} ${styles.cashBannerOk}`}
                 role="status"
@@ -1074,14 +1086,84 @@ export default function PuntoDeVentaPage() {
                   <div className={styles.cashBannerCopy}>
                     <p className={styles.cashBannerTitle}>Caja abierta</p>
                     <p className={styles.cashBannerText}>
-                      Esperado {money(pos.cashExpected)}
+                      {canCashTab ? `Esperado ${money(pos.cashExpected)}` : "Sesión en curso"}
                       {pos.hasCashPayment
                         ? " · esta venta incluye efectivo"
                         : ""}
                     </p>
                   </div>
                 </div>
+                {!canCashTab ? (
+                  <div className={styles.cashBannerActions}>
+                    <button
+                      type="button"
+                      className={styles.cashBannerPrimary}
+                      disabled={pos.cashBusy}
+                      onClick={() => {
+                        setBlindCounted("");
+                        setBlindReason("");
+                        setBlindCloseOpen(true);
+                      }}
+                    >
+                      Cerrar caja
+                    </button>
+                  </div>
+                ) : null}
               </div>
+            ) : null}
+
+            {!canCashTab ? (
+              <Dialog
+                open={blindCloseOpen}
+                onClose={() => (pos.cashBusy ? undefined : setBlindCloseOpen(false))}
+                maxWidth="xs"
+                fullWidth
+              >
+                <div style={{ padding: 20, display: "grid", gap: 14 }}>
+                  <h3 style={{ margin: 0 }}>Cerrar caja</h3>
+                  <p style={{ margin: 0, fontSize: 14, opacity: 0.8 }}>
+                    Cuenta el efectivo que hay en caja e indícalo aquí.
+                  </p>
+                  <PosNumberField
+                    label="Efectivo contado"
+                    value={blindCounted}
+                    emptyAs=""
+                    onCommit={(raw) => setBlindCounted(raw || "")}
+                    sx={{ ...fieldSx, width: "100%" }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Notas / motivo de descuadre (opcional)"
+                    value={blindReason}
+                    onChange={(e) => setBlindReason(e.target.value)}
+                    multiline
+                    minRows={2}
+                    sx={fieldSx}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      disabled={pos.cashBusy}
+                      onClick={() => setBlindCloseOpen(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.chargeBtn}
+                      disabled={pos.cashBusy}
+                      onClick={async () => {
+                        const ok = await pos.closeCashBlind(blindCounted, blindReason);
+                        if (ok) setBlindCloseOpen(false);
+                      }}
+                    >
+                      {pos.cashBusy ? "Cerrando…" : "Cerrar caja"}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
             ) : null}
 
             <section className={styles.customerBar} aria-label="Datos de la venta">
@@ -3803,6 +3885,24 @@ export default function PuntoDeVentaPage() {
                   }
                   sx={{ ...fieldSx, minWidth: 150, flex: "1 1 140px" }}
                 />
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.warrantyCashier}
+                    onChange={(e) => pos.setWarrantyCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"
@@ -3998,6 +4098,24 @@ export default function PuntoDeVentaPage() {
                   <MenuItem value="cancelled">Cancelada</MenuItem>
                   <MenuItem value="pending_payment">Pendiente de pago</MenuItem>
                 </TextField>
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.historyCashier}
+                    onChange={(e) => pos.setHistoryCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"
@@ -4114,6 +4232,21 @@ export default function PuntoDeVentaPage() {
                               ) : null}
                               <span className={styles.historyFactSep} />
                               <span>PCinBOX</span>
+                              {!isCashier &&
+                              sale.cashierRole === "cashier" &&
+                              sale.cashierRealName ? (
+                                <>
+                                  <span className={styles.historyFactSep} />
+                                  <span
+                                    className={styles.cashierChip}
+                                    title="Venta realizada por un cajero"
+                                  >
+                                    <Store size={13} strokeWidth={2.4} aria-hidden />
+                                    <span className={styles.cashierChipLabel}>Cajero</span>
+                                    {sale.cashierRealName}
+                                  </span>
+                                </>
+                              ) : null}
                               {sale.customerPhone ? (
                                 <>
                                   <span className={styles.historyFactSep} />

@@ -98,14 +98,14 @@ export default function CashSessionMovementsPage() {
 
   useEffect(() => {
     if (!hydrated) return;
-    if (!can("pos.manage")) {
+    if (!can("pos.manage") || !can("pos.cash")) {
       setLoading(false);
       return;
     }
     void load();
   }, [hydrated, can, load]);
 
-  if (hydrated && !can("pos.manage")) {
+  if (hydrated && (!can("pos.manage") || !can("pos.cash"))) {
     return (
       <AdminPageShell title="Movimientos de caja" subtitle="Acceso restringido">
         <EmptyState
