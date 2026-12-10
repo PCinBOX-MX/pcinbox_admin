@@ -29,11 +29,15 @@ const LoginComponent = () => {
     codeError,
     resendInfo,
     cooldown,
+    verifying,
+    resending,
+    redirecting,
     handleVerify,
     handleResend,
     cancelVerification,
   } = useLogin();
   const { setDataModal } = useTheContext();
+  const busy = loadingLogin || verifying || resending || redirecting;
 
   // Si llegamos por logout voluntario, no dejar abierto «Sesión expirada».
   useEffect(() => {
@@ -76,7 +80,38 @@ const LoginComponent = () => {
           onSubmit={handleVerify}
           className={authStyle.form}
           autoComplete="off"
+          aria-busy={busy}
+          style={{ position: "relative" }}
         >
+          {verifying || redirecting ? (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                position: "absolute",
+                inset: -8,
+                zIndex: 5,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12,
+                borderRadius: 16,
+                background: "rgba(255,255,255,0.85)",
+                backdropFilter: "blur(2px)",
+                fontWeight: 600,
+                color: "#334155",
+                textAlign: "center",
+              }}
+            >
+              <CircularProgress size={38} sx={{ color: "#bb3d4b" }} />
+              <span>
+                {redirecting
+                  ? "Código correcto. Entrando al panel…"
+                  : "Verificando código…"}
+              </span>
+            </div>
+          ) : null}
           <Typography variant="body2">
             Enviamos un código de 6 dígitos a <strong>{challenge.email}</strong>.
             Vence en {challenge.expiresInMinutes} minutos.
@@ -87,6 +122,7 @@ const LoginComponent = () => {
             autoFocus
             id="code"
             name="code"
+            disabled={busy}
             label="Código de verificación"
             placeholder="000000"
             value={code}
@@ -112,11 +148,14 @@ const LoginComponent = () => {
             type="submit"
             variant="contained"
             color="primary"
-            disabled={loadingLogin || code.length !== 6}
+            disabled={busy || code.length !== 6}
             sx={{ mt: 0.5, py: 1.35, borderRadius: "12px" }}
           >
-            {loadingLogin ? (
-              <CircularProgress size={22} color="inherit" />
+            {verifying || redirecting ? (
+              <>
+                <CircularProgress size={20} color="inherit" sx={{ mr: 1 }} />
+                {redirecting ? "Entrando…" : "Verificando…"}
+              </>
             ) : (
               "Verificar y entrar"
             )}
@@ -125,17 +164,26 @@ const LoginComponent = () => {
             fullWidth
             type="button"
             variant="text"
-            disabled={loadingLogin || cooldown > 0}
+            disabled={busy || cooldown > 0}
             onClick={() => void handleResend()}
           >
-            {cooldown > 0 ? `Reenviar código en ${cooldown}s` : "Reenviar código"}
+            {resending ? (
+              <>
+                <CircularProgress size={18} color="inherit" sx={{ mr: 1 }} />
+                Enviando código…
+              </>
+            ) : cooldown > 0 ? (
+              `Reenviar código en ${cooldown}s`
+            ) : (
+              "Reenviar código"
+            )}
           </Button>
           <Button
             fullWidth
             type="button"
             variant="text"
             color="inherit"
-            disabled={loadingLogin}
+            disabled={busy}
             onClick={cancelVerification}
           >
             Volver
@@ -159,6 +207,7 @@ const LoginComponent = () => {
           value={dataLogin.email}
           onChange={handleOnChange}
           autoComplete="email"
+          disabled={busy}
         />
 
         <TextField
@@ -172,6 +221,7 @@ const LoginComponent = () => {
           value={dataLogin.password}
           onChange={handleOnChange}
           autoComplete="current-password"
+          disabled={busy}
         />
 
         <Button
@@ -180,10 +230,11 @@ const LoginComponent = () => {
           type="submit"
           variant="contained"
           color="primary"
-          disabled={loadingLogin}
+          disabled={busy}
+          aria-busy={busy}
           sx={{ mt: 0.5, py: 1.35, borderRadius: "12px" }}
         >
-          {loadingLogin ? (
+          {loadingLogin || redirecting ? (
             <CircularProgress size={22} color="inherit" />
           ) : (
             "Iniciar sesión"

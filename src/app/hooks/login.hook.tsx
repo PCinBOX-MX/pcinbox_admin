@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { LoginI } from "../interfaces/login/login.interface";
 import UtilsService from "../services/utils";
 import {
@@ -46,6 +46,11 @@ const useLogin = () => {
   const [codeError, setCodeError] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [resendInfo, setResendInfo] = useState("");
+  // Estados de carga separados + cerrojo síncrono (evita doble envío con Enter o clics rápidos).
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const actionLockRef = useRef(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -61,6 +66,8 @@ const useLogin = () => {
         localStorage.setItem("email", email || "");
         localStorage.setItem("token", data?.data?.token || data?.token || "");
         persistAdminRole(role);
+        // Se mantiene el bloqueo y la carga hasta que la navegación termine.
+        setRedirecting(true);
         onRouterPushRef(homePathForRole(role));
       } else {
         alert("Cuenta no permitida");
@@ -169,40 +176,61 @@ const useLogin = () => {
 
   const handleVerify = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!challenge || loadingLogin) return;
+    if (!challenge || loadingLogin || verifying || resending || redirecting) return;
+    if (actionLockRef.current) return;
     const clean = code.replace(/\s+/g, "");
     if (!/^\d{6}$/.test(clean)) {
       setCodeError("Ingresa el código de 6 dígitos.");
       return;
     }
     setCodeError("");
+    setResendInfo("");
+    actionLockRef.current = true;
+    setVerifying(true);
     try {
-      setLoadingLogin(true);
       const resp = await requestPost(
         { challengeId: challenge.challengeId, code: clean },
         "/user/login/verify",
         { silent: true },
       );
-      setLoadingLogin(false);
       finishLogin(resp.data, dataLogin.email);
     } catch (error: any) {
-      setLoadingLogin(false);
       setCodeError(
         error?.response?.data?.message ||
           "No pudimos verificar el código. Intenta de nuevo.",
       );
-      // Código vencido o demasiados intentos: volver al inicio de sesión.
-      if (error?.response?.status === 429 || /Inicia sesión de nuevo/i.test(error?.response?.data?.message || "")) {
+      // Bloqueo por intentos fallidos o código vencido: volver al inicio de sesión.
+      const locked = error?.response?.status === 429;
+      if (locked || /Inicia sesión de nuevo/i.test(error?.response?.data?.message || "")) {
         setChallenge(null);
+        setCodeError("");
         setDataLogin((p) => ({ ...p, password: "" }));
+        setDataModal({
+          isOpen: true,
+          type: locked ? "error" : "warning",
+          title: locked ? "Acceso bloqueado temporalmente" : "Verificación expirada",
+          content:
+            error?.response?.data?.message ||
+            "Inicia sesión de nuevo para recibir otro código.",
+          showActions: true,
+          showCancel: false,
+          onClose: () => setDataModal((prev) => ({ ...prev, isOpen: false })),
+          onConfirm: () => setDataModal((prev) => ({ ...prev, isOpen: false })),
+        });
       }
+    } finally {
+      actionLockRef.current = false;
+      setVerifying(false);
     }
   };
 
   const handleResend = async () => {
-    if (!challenge || cooldown > 0 || loadingLogin) return;
+    if (!challenge || cooldown > 0 || loadingLogin || verifying || resending || redirecting) return;
+    if (actionLockRef.current) return;
     setCodeError("");
     setResendInfo("");
+    actionLockRef.current = true;
+    setResending(true);
     try {
       const resp = await requestPost(
         { challengeId: challenge.challengeId },
@@ -218,10 +246,14 @@ const useLogin = () => {
       );
       const wait = Number(error?.response?.headers?.["retry-after"]);
       if (Number.isFinite(wait) && wait > 0) setCooldown(wait);
+    } finally {
+      actionLockRef.current = false;
+      setResending(false);
     }
   };
 
   const cancelVerification = () => {
+    if (verifying || resending || redirecting) return;
     setChallenge(null);
     setCode("");
     setCodeError("");
@@ -240,6 +272,9 @@ const useLogin = () => {
     codeError,
     resendInfo,
     cooldown,
+    verifying,
+    resending,
+    redirecting,
     handleVerify,
     handleResend,
     cancelVerification,
