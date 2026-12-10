@@ -12,6 +12,7 @@ export type EditCashierValues = {
   name: string;
   lastname: string;
   email: string;
+  username: string;
   phone: string;
 };
 
@@ -28,6 +29,7 @@ export default function EditCashierDialog({ target, onClose, onSubmit }: Props) 
     name: "",
     lastname: "",
     email: "",
+    username: "",
     phone: "",
   });
   const [saving, setSaving] = useState(false);
@@ -39,7 +41,8 @@ export default function EditCashierDialog({ target, onClose, onSubmit }: Props) 
     setForm({
       name: target.name ?? "",
       lastname: target.lastname ?? "",
-      email: target.email ?? "",
+      email: String(target.email ?? "").endsWith("@sin-correo.local") ? "" : (target.email ?? ""),
+      username: target.username ?? "",
       phone: target.phone ?? "",
     });
     setSubmitted(false);
@@ -53,12 +56,18 @@ export default function EditCashierDialog({ target, onClose, onSubmit }: Props) 
 
   const nameErr = submitted && !form.name.trim() ? "Indica el nombre." : "";
   const lastnameErr = submitted && !form.lastname.trim() ? "Indica el apellido." : "";
-  const emailErr =
-    submitted && !form.email.trim()
-      ? "Indica el correo."
-      : submitted && !EMAIL_REGEX.test(form.email.trim())
-        ? "Correo electrónico inválido."
-        : "";
+  const emailFilled = form.email.trim().length > 0;
+  const usernameFilled = form.username.trim().length > 0;
+  const usernameBad = usernameFilled && !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(form.username.trim());
+  const emailBad = emailFilled && !EMAIL_REGEX.test(form.email.trim());
+  const emailErr = emailBad
+    ? "Correo electrónico inválido."
+    : submitted && !emailFilled && !usernameFilled
+      ? "Indica un correo o un nombre de usuario."
+      : "";
+  const usernameErr = usernameBad
+    ? "3 a 40 caracteres: minúsculas, números, punto, guion o guion bajo"
+    : "";
 
   const close = () => {
     if (!saving) onClose();
@@ -71,7 +80,9 @@ export default function EditCashierDialog({ target, onClose, onSubmit }: Props) 
     if (
       !form.name.trim() ||
       !form.lastname.trim() ||
-      !EMAIL_REGEX.test(form.email.trim())
+      emailBad ||
+      usernameBad ||
+      (!emailFilled && !usernameFilled)
     ) {
       return;
     }
@@ -157,16 +168,28 @@ export default function EditCashierDialog({ target, onClose, onSubmit }: Props) 
             </div>
             <TextField
               size="small"
+              label="Nombre de usuario"
+              value={form.username}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, username: e.target.value.toLowerCase().replace(/\s/g, "") }))
+              }
+              error={!!usernameErr}
+              helperText={usernameErr || "Es el usuario con el que el cajero inicia sesión."}
+              disabled={saving}
+              slotProps={{ htmlInput: { maxLength: 40 } }}
+              sx={adminFieldSx}
+            />
+            <TextField
+              size="small"
               type="email"
-              label="Correo electrónico"
+              label="Correo electrónico (opcional)"
               value={form.email}
               onChange={set("email")}
               error={!!emailErr}
-              helperText={emailErr || "Es el correo con el que el cajero inicia sesión."}
+              helperText={emailErr || "También puede iniciar sesión con este correo."}
               disabled={saving}
               slotProps={{ htmlInput: { maxLength: 100 } }}
               sx={adminFieldSx}
-              required
             />
             <TextField
               size="small"

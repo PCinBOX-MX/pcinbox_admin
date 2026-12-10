@@ -31,6 +31,8 @@ export type NewUserData = {
   name: string;
   lastname: string;
   email: string;
+  username: string;
+  adminPassword: string;
   password: string;
   confirmPassword: string;
 };
@@ -40,6 +42,8 @@ type Props = {
   onClose: () => void;
   onSubmit: (data: NewUserData) => Promise<void>;
 };
+
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -76,6 +80,8 @@ const EMPTY: Omit<NewUserData, "role"> = {
   name: "",
   lastname: "",
   email: "",
+  username: "",
+  adminPassword: "",
   password: "",
   confirmPassword: "",
 };
@@ -95,6 +101,7 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [weakConfirmOpen, setWeakConfirmOpen] = useState(false);
+  const [showAdminPass, setShowAdminPass] = useState(false);
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [k]: e.target.value }));
@@ -105,17 +112,29 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
   );
   const score = passed.filter((r) => r.ok).length;
   const strength = strengthMeta(score, RULES.length);
-  const emailOk = EMAIL_REGEX.test(form.email.trim());
+  const isCashier = role === "cashier";
+  const emailFilled = form.email.trim().length > 0;
+  // Cajero: correo opcional (entra con su usuario). Cliente: correo obligatorio.
+  const emailOk = emailFilled ? EMAIL_REGEX.test(form.email.trim()) : isCashier;
+  const usernameOk = !isCashier || USERNAME_REGEX.test(form.username.trim());
+  const adminPassOk = form.adminPassword.length > 0;
   const matchOk = form.password === form.confirmPassword;
 
   const nameErr = submitted && !form.name.trim() ? "Ingresa el nombre" : "";
   const lastnameErr = submitted && !form.lastname.trim() ? "Ingresa el apellido" : "";
   const emailErr =
-    form.email && !emailOk
+    emailFilled && !EMAIL_REGEX.test(form.email.trim())
       ? "Correo inválido"
-      : submitted && !form.email.trim()
+      : submitted && !isCashier && !emailFilled
         ? "Ingresa el correo"
         : "";
+  const usernameErr =
+    isCashier && form.username && !usernameOk
+      ? "3 a 40 caracteres: minúsculas, números, punto, guion o guion bajo"
+      : submitted && isCashier && !form.username.trim()
+        ? "Ingresa el nombre de usuario"
+        : "";
+  const adminPassErr = submitted && !adminPassOk ? "Ingresa tu contraseña de administrador" : "";
   const passErr = submitted && !form.password ? "Ingresa la contraseña" : "";
   // Débil = menos de 4 de los 6 criterios. No bloquea: se pide confirmación.
   const isWeak = score < 4;
@@ -130,6 +149,8 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     !!form.name.trim() &&
     !!form.lastname.trim() &&
     emailOk &&
+    usernameOk &&
+    adminPassOk &&
     !!form.password &&
     !!form.confirmPassword &&
     matchOk;
@@ -141,6 +162,7 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     setSubmitted(false);
     setWeakConfirmOpen(false);
     setShowPass(false);
+    setShowAdminPass(false);
   };
 
   const handleClose = () => {
@@ -175,6 +197,8 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
         name: form.name.trim(),
         lastname: form.lastname.trim(),
         email: form.email.trim(),
+        username: isCashier ? form.username.trim().toLowerCase() : "",
+        adminPassword: form.adminPassword,
       });
       reset();
     } catch (err) {
@@ -298,10 +322,29 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
                 required
               />
             </div>
+            {isCashier ? (
+              <TextField
+                size="small"
+                label="Nombre de usuario"
+                value={form.username}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s/g, "") }))
+                }
+                error={!!usernameErr}
+                helperText={usernameErr || "Es el usuario con el que el cajero inicia sesión."}
+                disabled={saving}
+                autoComplete="off"
+                slotProps={{
+                  htmlInput: { maxLength: 40, "data-lpignore": "true", "data-1p-ignore": "true" },
+                }}
+                sx={adminFieldSx}
+                required
+              />
+            ) : null}
             <TextField
               size="small"
               type="email"
-              label="Correo electrónico"
+              label={isCashier ? "Correo electrónico (opcional)" : "Correo electrónico"}
               value={form.email}
               onChange={set("email")}
               error={!!emailErr}
@@ -310,6 +353,40 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
               autoComplete="off"
               slotProps={{
                 htmlInput: { maxLength: 100, "data-lpignore": "true", "data-1p-ignore": "true" },
+              }}
+              sx={adminFieldSx}
+              required={!isCashier}
+            />
+          </section>
+
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Confirmación del administrador</h3>
+            <TextField
+              size="small"
+              type={showAdminPass ? "text" : "password"}
+              label="Tu contraseña de administrador"
+              value={form.adminPassword}
+              onChange={set("adminPassword")}
+              error={!!adminPassErr}
+              helperText={adminPassErr || "Confirma que eres tú para registrar al usuario."}
+              disabled={saving}
+              autoComplete="new-password"
+              slotProps={{
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        aria-label={showAdminPass ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        onClick={() => setShowAdminPass((v) => !v)}
+                        edge="end"
+                      >
+                        {showAdminPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+                htmlInput: { maxLength: 72, "data-lpignore": "true", "data-1p-ignore": "true" },
               }}
               sx={adminFieldSx}
               required

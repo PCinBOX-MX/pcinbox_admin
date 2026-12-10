@@ -219,14 +219,14 @@ const LoginComponent = () => {
         <TextField
           fullWidth
           required
-          type="email"
+          type="text"
           id="email"
           name="email"
-          label="Correo electrónico"
-          placeholder="tu@email.com"
+          label="Correo o usuario"
+          placeholder="tu@email.com o usuario"
           value={dataLogin.email}
           onChange={handleOnChange}
-          autoComplete="email"
+          autoComplete="username"
           disabled={busy}
         />
 
