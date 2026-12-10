@@ -28,6 +28,24 @@ function getDeviceId(): string {
   }
 }
 
+/** Llave del navegador habitual (la emite el servidor tras verificar el código). */
+const trustKey = (email: string) => `staffTrust:${email.trim().toLowerCase()}`;
+function readTrust(email: string): string {
+  try {
+    return localStorage.getItem(trustKey(email)) || "";
+  } catch {
+    return "";
+  }
+}
+function writeTrust(email: string, token: string | null) {
+  try {
+    if (token) localStorage.setItem(trustKey(email), token);
+    else localStorage.removeItem(trustKey(email));
+  } catch {
+    /* sin almacenamiento: simplemente pedirá código cada vez */
+  }
+}
+
 const useLogin = () => {
   const [dataLogin, setDataLogin] = useState<LoginI>({
     email: "",
@@ -41,12 +59,14 @@ const useLogin = () => {
     challengeId: string;
     email: string;
     expiresInMinutes: number;
+    trustDays: number;
   } | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [resendInfo, setResendInfo] = useState("");
   // Estados de carga separados + cerrojo síncrono (evita doble envío con Enter o clics rápidos).
+  const [trustDevice, setTrustDevice] = useState(true);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -116,7 +136,11 @@ const useLogin = () => {
     try {
       setLoadingLogin(true);
       const resp = await requestPost(
-        { ...dataLogin, deviceId: getDeviceId() },
+        {
+          ...dataLogin,
+          deviceId: getDeviceId(),
+          trustToken: readTrust(dataLogin.email) || undefined,
+        },
         "/user/login",
       );
       setLoadingLogin(false);
@@ -124,10 +148,13 @@ const useLogin = () => {
         const data = resp.data;
 
         if (data?.requiresVerification && data?.data?.challengeId) {
+          // La llave guardada ya no sirve (venció o se revocó): se descarta.
+          writeTrust(email, null);
           setChallenge({
             challengeId: data.data.challengeId,
             email: data.data.email,
             expiresInMinutes: data.data.expiresInMinutes,
+            trustDays: Number(data.data.trustDays) || 7,
           });
           setCode("");
           setCodeError("");
@@ -189,10 +216,14 @@ const useLogin = () => {
     setVerifying(true);
     try {
       const resp = await requestPost(
-        { challengeId: challenge.challengeId, code: clean },
+        { challengeId: challenge.challengeId, code: clean, trustDevice },
         "/user/login/verify",
         { silent: true },
       );
+      const newTrust = resp.data?.data?.trustToken;
+      if (trustDevice && typeof newTrust === "string") {
+        writeTrust(dataLogin.email, newTrust);
+      }
       finishLogin(resp.data, dataLogin.email);
     } catch (error: any) {
       setCodeError(
@@ -272,6 +303,8 @@ const useLogin = () => {
     codeError,
     resendInfo,
     cooldown,
+    trustDevice,
+    setTrustDevice,
     verifying,
     resending,
     redirecting,

@@ -8,7 +8,9 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   CircularProgress,
+  FormControlLabel,
   Link,
   TextField,
   Typography,
@@ -29,6 +31,8 @@ const LoginComponent = () => {
     codeError,
     resendInfo,
     cooldown,
+    trustDevice,
+    setTrustDevice,
     verifying,
     resending,
     redirecting,
@@ -137,6 +141,18 @@ const LoginComponent = () => {
                 style: { letterSpacing: "0.5em", textAlign: "center", fontSize: 22 },
               },
             }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={trustDevice}
+                onChange={(e) => setTrustDevice(e.target.checked)}
+                disabled={busy}
+                size="small"
+              />
+            }
+            label={`Recordar este navegador por ${challenge.trustDays} días (no lo uses en equipos compartidos)`}
+            sx={{ alignItems: "flex-start", "& .MuiFormControlLabel-label": { fontSize: 13 } }}
           />
           {codeError ? <Alert severity="error">{codeError}</Alert> : null}
           {resendInfo && !codeError ? (
