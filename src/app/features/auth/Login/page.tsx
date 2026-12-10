@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import UtilsService from "@/app/services/utils";
 import authStyle from "../auth.module.css";
 import useLogin from "@/app/hooks/login.hook";
@@ -11,6 +12,8 @@ import {
   Checkbox,
   CircularProgress,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
   Link,
   TextField,
   Typography,
@@ -42,6 +45,7 @@ const LoginComponent = () => {
   } = useLogin();
   const { setDataModal } = useTheContext();
   const busy = loadingLogin || verifying || resending || redirecting;
+  const [showPassword, setShowPassword] = useState(false);
 
   // Si llegamos por logout voluntario, no dejar abierto «Sesión expirada».
   useEffect(() => {
@@ -229,7 +233,7 @@ const LoginComponent = () => {
         <TextField
           fullWidth
           required
-          type="password"
+          type={showPassword ? "text" : "password"}
           id="password"
           name="password"
           label="Contraseña"
@@ -238,6 +242,27 @@ const LoginComponent = () => {
           onChange={handleOnChange}
           autoComplete="current-password"
           disabled={busy}
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    edge="end"
+                    disabled={busy}
+                    aria-label={
+                      showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                    }
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((v) => !v)}
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </IconButton>
+                </InputAdornment>
+              ),
+            },
+          }}
         />
 
         <Button
