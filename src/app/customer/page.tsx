@@ -6,6 +6,7 @@ import TableComponent from "../shared/components/especific/table/TableComponent"
 import GridCustomer, { CustomerRow } from "./gridCustomer";
 import CreateUserDialog, { type NewUserData } from "./CreateUserDialog";
 import ResetPasswordDialog from "./ResetPasswordDialog";
+import EditCashierDialog from "./EditCashierDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
 import ProveedoresUtils from "../services/utils/proveedores.utils";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
@@ -50,6 +51,8 @@ const Customer = () => {
   const canDeactivate = can("users.deactivate");
   const canCreate = can("users.create");
   const canResetPassword = can("users.reset_password");
+  const canEdit = can("users.edit");
+  const [editTarget, setEditTarget] = useState<CustomerRow | null>(null);
   const [resetTarget, setResetTarget] = useState<CustomerRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const { nextSequence, isCurrent } = useRequestSequence();
@@ -265,6 +268,8 @@ const Customer = () => {
     canDeactivate,
     canResetPassword,
     onResetPassword: setResetTarget,
+    canEdit,
+    onEdit: setEditTarget,
     deactivatingId,
     onDeleteAccount: promptDeleteAccount,
   });
@@ -491,6 +496,31 @@ const Customer = () => {
           </AdminRefreshablePanel>
         </>
       )}
+      <EditCashierDialog
+        target={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSubmit={async (values) => {
+          if (editTarget?.idUser == null) return;
+          await requestPostProveedores(
+            values,
+            `/updateCashier/${encodeURIComponent(String(editTarget.idUser))}`,
+            { silent: true },
+          );
+          setDataRows((prev) =>
+            prev.map((row) =>
+              String(row.idUser) === String(editTarget.idUser)
+                ? {
+                    ...row,
+                    name: values.name.trim(),
+                    lastname: values.lastname.trim(),
+                    email: values.email.trim().toLowerCase(),
+                    phone: values.phone.trim(),
+                  }
+                : row,
+            ),
+          );
+        }}
+      />
       <ResetPasswordDialog
         target={resetTarget}
         onClose={() => setResetTarget(null)}

@@ -6,6 +6,7 @@ import { GridColDef } from "@mui/x-data-grid";
 import {
   Headset,
   KeyRound,
+  Pencil,
   Mail,
   Phone,
   ShieldCheck,
@@ -89,6 +90,8 @@ type GridCustomerProps = {
   };
   canDeactivate?: boolean;
   canResetPassword?: boolean;
+  canEdit?: boolean;
+  onEdit?: (row: CustomerRow) => void;
   onResetPassword?: (row: CustomerRow) => void;
   deactivatingId?: number | string | null;
   onDeleteAccount?: (row: CustomerRow) => void;
@@ -98,6 +101,8 @@ const GridCustomer = ({
   rows,
   canDeactivate = false,
   canResetPassword = false,
+  canEdit = false,
+  onEdit,
   onResetPassword,
   deactivatingId = null,
   onDeleteAccount,
@@ -227,12 +232,12 @@ const GridCustomer = ({
         },
       ];
 
-      if (canDeactivate || canResetPassword) {
+      if (canDeactivate || canResetPassword || canEdit) {
         base.push({
           field: "actions",
           headerName: "Acciones",
-          minWidth: 130,
-          width: 150,
+          minWidth: 160,
+          width: 190,
           sortable: false,
           filterable: false,
           align: "center",
@@ -248,11 +253,27 @@ const GridCustomer = ({
 
             const canReset =
               canResetPassword && params.row?.role === "cashier" && isActive;
+            const canEditRow =
+              canEdit && params.row?.role === "cashier" && isActive;
             return (
               <div
                 className={`${styles.truncateCell} ${gridStyles.cell}`}
                 style={{ display: "flex", gap: 6, justifyContent: "center" }}
               >
+                {canEditRow ? (
+                  <button
+                    type="button"
+                    className={styles.actionDelete}
+                    title="Editar información"
+                    aria-label={`Editar a ${fullName(
+                      params.row?.name,
+                      params.row?.lastname,
+                    )}`}
+                    onClick={() => onEdit?.(params.row as CustomerRow)}
+                  >
+                    <Pencil size={16} strokeWidth={2.25} />
+                  </button>
+                ) : null}
                 {canReset ? (
                   <button
                     type="button"
@@ -305,7 +326,7 @@ const GridCustomer = ({
 
       return base;
     },
-    [rows, canDeactivate, canResetPassword, onResetPassword, deactivatingId, onDeleteAccount],
+    [rows, canDeactivate, canResetPassword, onResetPassword, canEdit, onEdit, deactivatingId, onDeleteAccount],
   );
 
   return {
