@@ -217,7 +217,9 @@ const Customer = () => {
         },
         {
           title: "Usuario creado",
-          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${data.email.trim()}).`,
+          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${
+            data.role === "cashier" ? `usuario ${data.username.trim()}` : data.email.trim()
+          }).`,
         },
         "No se pudo crear el usuario",
         "No pudimos crear el usuario. Intenta de nuevo.",
@@ -296,7 +298,7 @@ const Customer = () => {
           <DeleteAccountConfirmContent
             idUser={idUser}
             name={name}
-            email={row.email}
+            email={String(row.email || "").endsWith("@sin-correo.local") ? row.username || "" : row.email}
             phone={row.phone}
           />
         ),
@@ -574,7 +576,10 @@ const Customer = () => {
                     ...row,
                     name: values.name.trim(),
                     lastname: values.lastname.trim(),
-                    email: values.email.trim().toLowerCase(),
+                    email:
+                      values.email.trim().toLowerCase() ||
+                      `${(values.username.trim() || row.username || "").toLowerCase()}@sin-correo.local`,
+                    username: values.username.trim().toLowerCase() || row.username,
                     phone: values.phone.trim(),
                   }
                 : row,
