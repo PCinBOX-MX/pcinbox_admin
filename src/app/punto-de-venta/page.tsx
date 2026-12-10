@@ -3885,6 +3885,24 @@ export default function PuntoDeVentaPage() {
                   }
                   sx={{ ...fieldSx, minWidth: 150, flex: "1 1 140px" }}
                 />
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.warrantyCashier}
+                    onChange={(e) => pos.setWarrantyCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"

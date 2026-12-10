@@ -1579,6 +1579,9 @@ export default function usePos() {
   const [warrantyTo, setWarrantyTo] = useState(
     () => searchParams.get("wTo") || "",
   );
+  const [warrantyCashier, setWarrantyCashier] = useState(
+    () => searchParams.get("wCashier") || "",
+  );
   const [warrantyDetail, setWarrantyDetail] = useState<PosSale | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -6205,7 +6208,7 @@ export default function usePos() {
 
   // Cajeros con cobros (solo admin/support; para el cajero el backend responde 403).
   useEffect(() => {
-    if (tab !== "historial") return;
+    if (tab !== "historial" && tab !== "garantias") return;
     let cancelled = false;
     void (async () => {
       try {
@@ -6232,6 +6235,7 @@ export default function usePos() {
         serial?: string;
         from?: string;
         to?: string;
+        cashier?: string;
       },
     ) => {
       setWarrantiesLoading(true);
@@ -6245,6 +6249,7 @@ export default function usePos() {
           serial.replace(/[^a-zA-Z0-9]/g, "").length >= 3 ? serial : "";
         const fromDay = overrides?.from ?? warrantyFrom;
         const toDay = overrides?.to ?? warrantyTo;
+        const cashier = overrides?.cashier ?? warrantyCashier;
 
         const params = new URLSearchParams({
           page: String(page),
@@ -6257,6 +6262,7 @@ export default function usePos() {
         if (customer) params.set("customerName", customer);
         if (saleId) params.set("saleId", saleId.replace(/^#/, ""));
         if (serialQuery) params.set("serial", serialQuery);
+        if (cashier) params.set("cashierUserId", cashier);
         if (fromDay) {
           const start = new Date(`${fromDay}T00:00:00`);
           if (!Number.isNaN(start.getTime())) {
@@ -6290,6 +6296,7 @@ export default function usePos() {
       warrantySerial,
       warrantyFrom,
       warrantyTo,
+      warrantyCashier,
       requestGet,
     ],
   );
@@ -6308,6 +6315,7 @@ export default function usePos() {
     serial: warrantySerial,
     from: warrantyFrom,
     to: warrantyTo,
+    cashier: warrantyCashier,
   });
   warrantyFiltersRef.current = {
     folio: warrantyFolio,
@@ -6316,6 +6324,7 @@ export default function usePos() {
     serial: warrantySerial,
     from: warrantyFrom,
     to: warrantyTo,
+    cashier: warrantyCashier,
   };
   const warrantySearchParamsRef = useRef(searchParams);
   warrantySearchParamsRef.current = searchParams;
@@ -6332,6 +6341,7 @@ export default function usePos() {
         serialNorm.length >= 3 ? serialNorm : "",
         f.from,
         f.to,
+        f.cashier,
         branchId ?? "",
       ].join("|");
     },
@@ -6346,6 +6356,7 @@ export default function usePos() {
     const serial = warrantyFiltersRef.current.serial.trim();
     const from = warrantyFiltersRef.current.from;
     const to = warrantyFiltersRef.current.to;
+    const cashier = warrantyFiltersRef.current.cashier;
     const sp = warrantySearchParamsRef.current;
     if (
       folio === (sp.get("wFolio") || "") &&
@@ -6353,7 +6364,8 @@ export default function usePos() {
       saleId === (sp.get("wSaleId") || "") &&
       serial === (sp.get("wSerial") || "") &&
       from === (sp.get("wFrom") || "") &&
-      to === (sp.get("wTo") || "")
+      to === (sp.get("wTo") || "") &&
+      cashier === (sp.get("wCashier") || "")
     ) {
       return;
     }
@@ -6366,6 +6378,7 @@ export default function usePos() {
       wSerial: serial || null,
       wFrom: from || null,
       wTo: to || null,
+      wCashier: cashier || null,
     });
   }, [setQueryParams]);
 
@@ -6378,6 +6391,7 @@ export default function usePos() {
       const serial = warrantyFiltersRef.current.serial.trim();
       const from = warrantyFiltersRef.current.from;
       const to = warrantyFiltersRef.current.to;
+      const cashier = warrantyFiltersRef.current.cashier;
       const key = warrantyFilterFetchKey(page);
       if (warrantyLastFetchKeyRef.current === key) return;
       warrantyLastFetchKeyRef.current = key;
@@ -6388,6 +6402,7 @@ export default function usePos() {
         serial,
         from,
         to,
+        cashier,
       });
     },
     [warrantyFilterFetchKey],
@@ -6415,6 +6430,7 @@ export default function usePos() {
       serial: "",
       from: "",
       to: "",
+      cashier: "",
     };
     setWarrantyFolio("");
     setWarrantyCustomer("");
@@ -6422,6 +6438,7 @@ export default function usePos() {
     setWarrantySerial("");
     setWarrantyFrom("");
     setWarrantyTo("");
+    setWarrantyCashier("");
     warrantySelfSyncRef.current = true;
     warrantyLastFetchKeyRef.current = warrantyFilterFetchKey(1);
     setQueryParams({
@@ -6432,6 +6449,7 @@ export default function usePos() {
       wSerial: null,
       wFrom: null,
       wTo: null,
+      wCashier: null,
     });
     void loadWarrantiesRef.current(1, {
       folio: "",
@@ -6440,6 +6458,7 @@ export default function usePos() {
       serial: "",
       from: "",
       to: "",
+      cashier: "",
     });
     window.setTimeout(() => {
       warrantySuppressLiveRef.current = false;
@@ -6461,6 +6480,7 @@ export default function usePos() {
     searchParams.get("wSerial"),
     searchParams.get("wFrom"),
     searchParams.get("wTo"),
+    searchParams.get("wCashier"),
   ].join("|");
 
   useEffect(() => {
@@ -6476,12 +6496,14 @@ export default function usePos() {
     const serial = searchParams.get("wSerial") || "";
     const from = searchParams.get("wFrom") || "";
     const to = searchParams.get("wTo") || "";
+    const cashier = searchParams.get("wCashier") || "";
     setWarrantyFolio(folio);
     setWarrantyCustomer(customer);
     setWarrantySaleId(saleId);
     setWarrantySerial(serial);
     setWarrantyFrom(from);
     setWarrantyTo(to);
+    setWarrantyCashier(cashier);
     warrantyLastFetchKeyRef.current = [
       page,
       folio,
@@ -6490,6 +6512,7 @@ export default function usePos() {
       serial,
       from,
       to,
+      cashier,
       branchId ?? "",
     ].join("|");
     void loadWarrantiesRef.current(page, {
@@ -6499,6 +6522,7 @@ export default function usePos() {
       serial,
       from,
       to,
+      cashier,
     });
   }, [tab, branchId, warrantyQueryKey, searchParams]);
 
@@ -6541,6 +6565,7 @@ export default function usePos() {
     tab,
     warrantyFrom,
     warrantyTo,
+    warrantyCashier,
     persistWarrantyFiltersUrl,
     fetchWarrantiesWithLocalFilters,
   ]);
@@ -7551,6 +7576,8 @@ export default function usePos() {
     setWarrantyFrom,
     warrantyTo,
     setWarrantyTo,
+    warrantyCashier,
+    setWarrantyCashier,
     loadWarranties,
     goWarrantiesPage,
     clearWarrantyFilters,

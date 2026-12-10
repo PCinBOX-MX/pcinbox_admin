@@ -13,7 +13,7 @@ import ModernPagination from "../shared/components/common/paginator/ModernPagina
 import AdminRefreshButton from "../shared/components/common/buttons/AdminRefreshButton";
 import AdminRefreshablePanel from "../shared/components/common/layout/AdminRefreshablePanel";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
-import { TextField, Alert } from "@mui/material";
+import { TextField, Alert, MenuItem } from "@mui/material";
 import {
   Filter,
   RefreshCw,
@@ -61,11 +61,17 @@ const Customer = () => {
   const { searchParams, setQueryParams } = useQueryParams();
   const shouldSkipInitialUrlWrite = useSkipInitialUrlWrite();
   const searchParam = searchParams.get("search") || "";
+  const roleParam = ((v) => (v === "cashier" || v === "customer" ? v : ""))(
+    searchParams.get("role"),
+  );
   const pageParam = resolvePageParam(searchParams.get("page"), 1);
   const pageSizeParam = resolvePageSizeParam(searchParams.get("pageSize"), 25);
 
   const [search, setSearch] = useState(searchParam);
   const [debouncedSearch, setDebouncedSearch] = useState(searchParam);
+  const [roleFilter, setRoleFilter] = useState<"" | "cashier" | "customer">(
+    roleParam,
+  );
   const [page, setPage] = useState(pageParam);
   const [pageSize, setPageSize] = useState(pageSizeParam);
   const [loading, setLoading] = useState(false);
@@ -76,6 +82,7 @@ const Customer = () => {
       setSearch(searchParam);
       setDebouncedSearch(searchParam);
     }
+    if (roleParam !== roleFilter) setRoleFilter(roleParam);
     if (pageParam !== page) setPage(pageParam);
     if (pageSizeParam !== pageSize) setPageSize(pageSizeParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -85,10 +92,11 @@ const Customer = () => {
     if (shouldSkipInitialUrlWrite()) return;
     setQueryParams({
       search: debouncedSearch,
+      role: roleFilter,
       page,
       pageSize,
     });
-  }, [debouncedSearch, page, pageSize, setQueryParams, shouldSkipInitialUrlWrite]);
+  }, [debouncedSearch, roleFilter, page, pageSize, setQueryParams, shouldSkipInitialUrlWrite]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -110,6 +118,7 @@ const Customer = () => {
         pageSize: String(pageSize),
       });
       if (debouncedSearch) params.set("search", debouncedSearch);
+      if (roleFilter) params.set("role", roleFilter);
 
       const resp = await requestGetProveedores(
         `/listUsers?${params.toString()}`,
@@ -143,6 +152,7 @@ const Customer = () => {
     page,
     pageSize,
     debouncedSearch,
+    roleFilter,
     requestGetProveedores,
     nextSequence,
     isCurrent,
@@ -342,16 +352,32 @@ const Customer = () => {
                 ),
               }}
             />
+            <TextField
+              select
+              size="small"
+              label="Tipo de usuario"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value as "" | "cashier" | "customer");
+                setPage(1);
+              }}
+              sx={adminFieldSx}
+            >
+              <MenuItem value="">Todos</MenuItem>
+              <MenuItem value="cashier">Cajeros</MenuItem>
+              <MenuItem value="customer">Clientes</MenuItem>
+            </TextField>
             <button
               type="button"
               className="admin-btn-ghost"
               onClick={() => {
                 setSearch("");
+                setRoleFilter("");
                 setDebouncedSearch("");
                 setPage(1);
-                setQueryParams({ search: "", page: 1 });
+                setQueryParams({ search: "", role: "", page: 1 });
               }}
-              disabled={!search && !debouncedSearch}
+              disabled={!search && !debouncedSearch && !roleFilter}
             >
               <X size={16} />
               Limpiar
