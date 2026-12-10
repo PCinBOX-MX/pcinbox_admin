@@ -5,6 +5,7 @@ import UtilsService from "@/app/services/utils";
 import authStyle from "../auth.module.css";
 import useLogin from "@/app/hooks/login.hook";
 import {
+  Alert,
   Box,
   Button,
   CircularProgress,
@@ -17,7 +18,21 @@ import { isVoluntaryLogoutPending } from "@/app/utils/sessionAuth";
 
 const LoginComponent = () => {
   const { onRouterPush } = UtilsService();
-  const { handleOnChange, handleSubmit, dataLogin, loadingLogin } = useLogin();
+  const {
+    handleOnChange,
+    handleSubmit,
+    dataLogin,
+    loadingLogin,
+    challenge,
+    code,
+    setCode,
+    codeError,
+    resendInfo,
+    cooldown,
+    handleVerify,
+    handleResend,
+    cancelVerification,
+  } = useLogin();
   const { setDataModal } = useTheContext();
 
   // Si llegamos por logout voluntario, no dejar abierto «Sesión expirada».
@@ -48,10 +63,85 @@ const LoginComponent = () => {
           Bienvenido
         </Typography>
         <Typography component="p" variant="body2">
-          Accede al panel de administración
+          {challenge
+            ? "Verifica que eres tú"
+            : "Accede al panel de administración"}
         </Typography>
       </div>
 
+      {challenge ? (
+        <Box
+          component="form"
+          id="verifyForm"
+          onSubmit={handleVerify}
+          className={authStyle.form}
+          autoComplete="off"
+        >
+          <Typography variant="body2">
+            Enviamos un código de 6 dígitos a <strong>{challenge.email}</strong>.
+            Vence en {challenge.expiresInMinutes} minutos.
+          </Typography>
+          <TextField
+            fullWidth
+            required
+            autoFocus
+            id="code"
+            name="code"
+            label="Código de verificación"
+            placeholder="000000"
+            value={code}
+            onChange={(e) =>
+              setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            slotProps={{
+              htmlInput: {
+                inputMode: "numeric",
+                autoComplete: "one-time-code",
+                maxLength: 6,
+                style: { letterSpacing: "0.5em", textAlign: "center", fontSize: 22 },
+              },
+            }}
+          />
+          {codeError ? <Alert severity="error">{codeError}</Alert> : null}
+          {resendInfo && !codeError ? (
+            <Alert severity="success">{resendInfo}</Alert>
+          ) : null}
+          <Button
+            fullWidth
+            size="large"
+            type="submit"
+            variant="contained"
+            color="primary"
+            disabled={loadingLogin || code.length !== 6}
+            sx={{ mt: 0.5, py: 1.35, borderRadius: "12px" }}
+          >
+            {loadingLogin ? (
+              <CircularProgress size={22} color="inherit" />
+            ) : (
+              "Verificar y entrar"
+            )}
+          </Button>
+          <Button
+            fullWidth
+            type="button"
+            variant="text"
+            disabled={loadingLogin || cooldown > 0}
+            onClick={() => void handleResend()}
+          >
+            {cooldown > 0 ? `Reenviar código en ${cooldown}s` : "Reenviar código"}
+          </Button>
+          <Button
+            fullWidth
+            type="button"
+            variant="text"
+            color="inherit"
+            disabled={loadingLogin}
+            onClick={cancelVerification}
+          >
+            Volver
+          </Button>
+        </Box>
+      ) : (
       <Box
         component="form"
         id="loginForm"
@@ -100,8 +190,7 @@ const LoginComponent = () => {
           )}
         </Button>
       </Box>
-
-
+      )}
     </div>
   );
 };

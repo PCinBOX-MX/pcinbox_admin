@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { LoginI } from "../interfaces/login/login.interface";
 import UtilsService from "../services/utils";
 import {
@@ -11,6 +11,23 @@ import {
 import { useTheContext } from "./global.hook";
 import { clearVoluntaryLogout } from "../utils/sessionAuth";
 
+/** Identificador estable de este navegador (para limitar envíos de códigos por dispositivo). */
+function getDeviceId(): string {
+  try {
+    let id = localStorage.getItem("deviceId");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem("deviceId", id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
 const useLogin = () => {
   const [dataLogin, setDataLogin] = useState<LoginI>({
     email: "",
@@ -19,7 +36,42 @@ const useLogin = () => {
 
   const [loadingLogin, setLoadingLogin] = useState<boolean>(false);
 
+  // Paso 2 (admin y cajero): código de verificación enviado al correo.
+  const [challenge, setChallenge] = useState<{
+    challengeId: string;
+    email: string;
+    expiresInMinutes: number;
+  } | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const [resendInfo, setResendInfo] = useState("");
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const finishLogin = useCallback(
+    (data: any, email: string) => {
+      const role = normalizeAdminRole(data?.data?.role);
+      if (role === "admin" || role === "support" || role === "cashier") {
+        clearVoluntaryLogout();
+        localStorage.setItem("email", email || "");
+        localStorage.setItem("token", data?.data?.token || data?.token || "");
+        persistAdminRole(role);
+        onRouterPushRef(homePathForRole(role));
+      } else {
+        alert("Cuenta no permitida");
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const { requestPost, onRouterPush } = UtilsService();
+  const onRouterPushRef = onRouterPush;
 
   const { setDataModal } = useTheContext();
 
@@ -56,22 +108,28 @@ const useLogin = () => {
 
     try {
       setLoadingLogin(true);
-      const resp = await requestPost(dataLogin, "/user/login");
+      const resp = await requestPost(
+        { ...dataLogin, deviceId: getDeviceId() },
+        "/user/login",
+      );
       setLoadingLogin(false);
       if (resp && resp.status == 200) {
         const data = resp.data;
 
-        const role = normalizeAdminRole(data?.data?.role);
-
-        if (role === "admin" || role === "support" || role === "cashier") {
-          clearVoluntaryLogout();
-          localStorage.setItem("email", email || "");
-          localStorage.setItem("token", data?.data?.token || data?.token || "");
-          persistAdminRole(role);
-          onRouterPush(homePathForRole(role));
-        } else {
-          alert("Cuenta no permitida");
+        if (data?.requiresVerification && data?.data?.challengeId) {
+          setChallenge({
+            challengeId: data.data.challengeId,
+            email: data.data.email,
+            expiresInMinutes: data.data.expiresInMinutes,
+          });
+          setCode("");
+          setCodeError("");
+          setResendInfo("");
+          setCooldown(Number(data.data.cooldownSeconds) || 60);
+          return;
         }
+
+        finishLogin(data, email);
       } else {
         setDataModal({
           isOpen: true,
@@ -109,11 +167,82 @@ const useLogin = () => {
     }
   };
 
+  const handleVerify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!challenge || loadingLogin) return;
+    const clean = code.replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(clean)) {
+      setCodeError("Ingresa el código de 6 dígitos.");
+      return;
+    }
+    setCodeError("");
+    try {
+      setLoadingLogin(true);
+      const resp = await requestPost(
+        { challengeId: challenge.challengeId, code: clean },
+        "/user/login/verify",
+        { silent: true },
+      );
+      setLoadingLogin(false);
+      finishLogin(resp.data, dataLogin.email);
+    } catch (error: any) {
+      setLoadingLogin(false);
+      setCodeError(
+        error?.response?.data?.message ||
+          "No pudimos verificar el código. Intenta de nuevo.",
+      );
+      // Código vencido o demasiados intentos: volver al inicio de sesión.
+      if (error?.response?.status === 429 || /Inicia sesión de nuevo/i.test(error?.response?.data?.message || "")) {
+        setChallenge(null);
+        setDataLogin((p) => ({ ...p, password: "" }));
+      }
+    }
+  };
+
+  const handleResend = async () => {
+    if (!challenge || cooldown > 0 || loadingLogin) return;
+    setCodeError("");
+    setResendInfo("");
+    try {
+      const resp = await requestPost(
+        { challengeId: challenge.challengeId },
+        "/user/login/resend-code",
+        { silent: true },
+      );
+      setResendInfo(resp?.data?.message || "Enviamos un nuevo código.");
+      setCooldown(Number(resp?.data?.data?.cooldownSeconds) || 60);
+      setCode("");
+    } catch (error: any) {
+      setCodeError(
+        error?.response?.data?.message || "No pudimos reenviar el código.",
+      );
+      const wait = Number(error?.response?.headers?.["retry-after"]);
+      if (Number.isFinite(wait) && wait > 0) setCooldown(wait);
+    }
+  };
+
+  const cancelVerification = () => {
+    setChallenge(null);
+    setCode("");
+    setCodeError("");
+    setResendInfo("");
+    setDataLogin((p) => ({ ...p, password: "" }));
+  };
+
   return {
     loadingLogin,
     dataLogin,
     handleSubmit,
     handleOnChange,
+    challenge,
+    code,
+    setCode,
+    codeError,
+    resendInfo,
+    cooldown,
+    handleVerify,
+    handleResend,
+    cancelVerification,
   };
 };
 
