@@ -80,7 +80,9 @@ export default function ResetPasswordDialog({ target, onClose, onSubmit }: Props
       await onSubmit(password, confirm);
       setDone(true);
     } catch (e) {
-      setError(resolveApiErrorMessage(e, "No se pudo restablecer la contraseña."));
+      if (!(e as { handled?: boolean })?.handled) {
+        setError(resolveApiErrorMessage(e, "No se pudo restablecer la contraseña."));
+      }
     } finally {
       setSaving(false);
     }
@@ -95,6 +97,12 @@ export default function ResetPasswordDialog({ target, onClose, onSubmit }: Props
       sx={{ zIndex: 2000 }}
       slotProps={{ paper: { className: styles.paper } }}
     >
+      {saving ? (
+        <div className={styles.busyOverlay} role="status" aria-live="polite">
+          <CircularProgress size={38} sx={{ color: "#bb3d4b" }} />
+          <span>Restableciendo contraseña…</span>
+        </div>
+      ) : null}
       <div className={styles.header}>
         <span className={styles.headerIcon} aria-hidden>
           <KeyRound size={22} />

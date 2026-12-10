@@ -1,4 +1,5 @@
 .paper {
+  position: relative;
   display: flex;
   flex-direction: column;
   border-radius: 20px !important;
@@ -312,4 +313,23 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 16px 22px 22px;
+}
+
+/* Capa de carga sobre todo el modal mientras se guarda. */
+.busyOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(2px);
+  color: #334155;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: center;
+  padding: 24px;
 }

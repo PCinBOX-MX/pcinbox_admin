@@ -178,7 +178,10 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
       });
       reset();
     } catch (err) {
-      setError(resolveApiErrorMessage(err, "No pudimos crear el usuario. Intenta de nuevo."));
+      // Si el padre ya mostró el modal de error, no se repite aquí.
+      if (!(err as { handled?: boolean })?.handled) {
+        setError(resolveApiErrorMessage(err, "No pudimos crear el usuario. Intenta de nuevo."));
+      }
     } finally {
       setSaving(false);
     }
@@ -208,6 +211,12 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
       sx={{ zIndex: 2000 }}
       slotProps={{ paper: { className: styles.paper } }}
     >
+      {saving ? (
+        <div className={styles.busyOverlay} role="status" aria-live="polite">
+          <CircularProgress size={38} sx={{ color: "#bb3d4b" }} />
+          <span>{role === "cashier" ? "Creando cajero…" : "Creando cliente…"}</span>
+        </div>
+      ) : null}
       <div className={styles.header}>
         <span className={styles.headerIcon} aria-hidden>
           <UserPlus size={22} />

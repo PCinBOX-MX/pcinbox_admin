@@ -165,14 +165,65 @@ const Customer = () => {
     void loadCustomers();
   }, [loadCustomers]);
 
+  /** Modal de estado (éxito / error) de las acciones de los diálogos. */
+  const showStatus = useCallback(
+    (type: "success" | "error", title: string, content: string) => {
+      const close = () =>
+        setDataModal((prev) => ({ ...prev, isOpen: false, loading: false }));
+      setDataModal({
+        isOpen: true,
+        type,
+        title,
+        content,
+        showActions: true,
+        showCancel: false,
+        loading: false,
+        onClose: close,
+        onConfirm: close,
+      });
+    },
+    [setDataModal],
+  );
+
+  /** Ejecuta la acción; muestra el modal de estado y marca el error como ya notificado. */
+  const runWithStatus = useCallback(
+    async (
+      action: () => Promise<void>,
+      ok: { title: string; content: string },
+      failTitle: string,
+      failFallback: string,
+    ) => {
+      try {
+        await action();
+      } catch (err) {
+        const message = resolveApiErrorMessage(err, failFallback);
+        showStatus("error", failTitle, message);
+        throw Object.assign(new Error(message), { handled: true });
+      }
+      showStatus("success", ok.title, ok.content);
+    },
+    [showStatus],
+  );
+
   const createUser = useCallback(
     async (data: NewUserData) => {
-      await requestPostProveedores(data, "/createUser", { silent: true });
-      setCreateOpen(false);
-      setPage(1);
-      await loadCustomers();
+      const label = data.role === "cashier" ? "cajero" : "cliente";
+      await runWithStatus(
+        async () => {
+          await requestPostProveedores(data, "/createUser", { silent: true });
+          setCreateOpen(false);
+          setPage(1);
+          await loadCustomers();
+        },
+        {
+          title: "Usuario creado",
+          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${data.email.trim()}).`,
+        },
+        "No se pudo crear el usuario",
+        "No pudimos crear el usuario. Intenta de nuevo.",
+      );
     },
-    [requestPostProveedores, loadCustomers],
+    [requestPostProveedores, loadCustomers, runWithStatus],
   );
 
   const closeModal = useCallback(() => {
@@ -501,10 +552,20 @@ const Customer = () => {
         onClose={() => setEditTarget(null)}
         onSubmit={async (values) => {
           if (editTarget?.idUser == null) return;
-          await requestPostProveedores(
-            values,
-            `/updateCashier/${encodeURIComponent(String(editTarget.idUser))}`,
-            { silent: true },
+          await runWithStatus(
+            async () => {
+              await requestPostProveedores(
+                values,
+                `/updateCashier/${encodeURIComponent(String(editTarget.idUser))}`,
+                { silent: true },
+              );
+            },
+            {
+              title: "Cajero actualizado",
+              content: "Los cambios se guardaron correctamente.",
+            },
+            "No se pudieron guardar los cambios",
+            "No pudimos guardar los cambios. Intenta de nuevo.",
           );
           setDataRows((prev) =>
             prev.map((row) =>
@@ -526,10 +587,21 @@ const Customer = () => {
         onClose={() => setResetTarget(null)}
         onSubmit={async (password, confirmPassword) => {
           if (resetTarget?.idUser == null) return;
-          await requestPostProveedores(
-            { password, confirmPassword },
-            `/resetCashierPassword/${encodeURIComponent(String(resetTarget.idUser))}`,
-            { silent: true },
+          await runWithStatus(
+            async () => {
+              await requestPostProveedores(
+                { password, confirmPassword },
+                `/resetCashierPassword/${encodeURIComponent(String(resetTarget.idUser))}`,
+                { silent: true },
+              );
+            },
+            {
+              title: "Contraseña restablecida",
+              content:
+                "La nueva contraseña ya está activa. Se muestra en el cuadro para que se la compartas al cajero.",
+            },
+            "No se pudo restablecer la contraseña",
+            "No pudimos restablecer la contraseña. Intenta de nuevo.",
           );
         }}
       />
