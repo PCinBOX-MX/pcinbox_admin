@@ -2,12 +2,10 @@
 
 import {
   Calendar,
-  CreditCard,
   LayoutDashboard,
   LogOut,
   Package,
   Settings,
-  UserCheck,
   Users,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -15,14 +13,12 @@ import useNavbar from "../navbar/useNavbar";
 import UtilsService from "@/app/services/utils";
 import usePermissions from "@/app/hooks/usePermissions";
 import { useSidebar } from "@/app/hooks/sidebar.context";
-import { NAV_PERMISSIONS } from "@/app/constants/permissions";
+import { NAV_PERMISSIONS, ROLE_LABELS } from "@/app/constants/permissions";
 
 const NAV_ITEMS = [
   { id: "ventas", label: "Ventas", href: "/dashboard", icon: LayoutDashboard },
   { id: "proveedores", label: "Proveedores", href: "/proveedores", icon: Package },
   { id: "clientes", label: "Clientes", href: "/customer", icon: Users },
-  { id: "ventasInvitados", label: "Ventas invitados", href: "/ventasInvitados", icon: UserCheck },
-  { id: "linkPagos", label: "Links de pago", href: "/linkPagos", icon: CreditCard },
   { id: "reservas", label: "Reservas", href: "/reservas", icon: Calendar },
   { id: "ajustes", label: "Ajustes", href: "/settings", icon: Settings },
 ];
@@ -57,7 +53,7 @@ const Sidebar = () => {
           className="admin-sidebar__logo"
         />
         <span className="admin-sidebar__badge">
-          {!hydrated ? "Admin" : role === "support" ? "Soporte" : "Admin"}
+          {!hydrated || !role ? "Admin" : ROLE_LABELS[role]}
         </span>
       </div>
 

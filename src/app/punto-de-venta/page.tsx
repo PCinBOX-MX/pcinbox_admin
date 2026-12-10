@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   CircularProgress,
+  Dialog,
   MenuItem,
   TextField,
 } from "@mui/material";
@@ -19,6 +21,8 @@ import {
   Wallet,
   Eye,
   ExternalLink,
+  Link2,
+  Loader2,
   Shield,
   X,
   FileText,
@@ -32,6 +36,8 @@ import {
   CreditCard,
   Landmark,
   Truck,
+  Pencil,
+  Store,
 } from "lucide-react";
 import AdminPageShell from "../shared/components/layout/AdminPageShell";
 import EmptyState from "../shared/components/common/emptyState/EmptyState";
@@ -47,6 +53,7 @@ import {
   POS_PHONE_LADAS,
   PosCashMovementType,
   PosPaymentMethod,
+  PosCartLine,
   PosProductHit,
   PosSaleStatus,
   PosServiceIntake,
@@ -61,6 +68,10 @@ import {
   formatQty,
 } from "./posFormat";
 import PosNumberField from "./PosNumberField";
+import PosPaymentLinkModal from "./PosPaymentLinkModal";
+import ModalCloseX from "../shared/components/especific/modal/ModalCloseX";
+import RegenerateLinkDialog from "./links/RegenerateLinkDialog";
+import useLinkRegeneration from "./links/useLinkRegeneration";
 import {
   posWarrantySelectable,
   warrantyCoverageLabel,
@@ -363,244 +374,16 @@ function conditionUiFromStored(cond: string): {
   return { preset: "Otro", other: c };
 }
 
-function emptyServiceEquipmentRow(): PosServiceIntake["equipment"][number] {
-  return {
-    quantity: 1,
-    description: "",
-    serialNumber: "",
-    physicalCondition: POS_PHYSICAL_CONDITION_PRESETS[0],
-  };
-}
-
-/** Editor de intake de taller dentro de una línea del carrito. */
-function CartServiceIntakeEditor({
-  lineKey,
-  intake,
-  onChange,
-}: {
-  lineKey: string;
-  intake: PosServiceIntake | null | undefined;
-  onChange: (next: PosServiceIntake) => void;
-}) {
-  const equipment =
-    intake?.equipment?.length ? intake.equipment : [emptyServiceEquipmentRow()];
-  const serviceType = String(intake?.serviceType || "").trim() || "Servicio";
-  const failure = String(intake?.failureOrRequestedService || "");
-  const techObs = String(intake?.technicalObservationsOnReceipt || "");
-
-  const commit = (
-    patch: Partial<PosServiceIntake> & {
-      equipment?: PosServiceIntake["equipment"];
-    },
-  ) => {
-    onChange({
-      serviceType,
-      equipment,
-      failureOrRequestedService: failure,
-      technicalObservationsOnReceipt: techObs,
-      ...patch,
-    });
-  };
-
-  const patchEquip = (
-    index: number,
-    patch: Partial<PosServiceIntake["equipment"][number]>,
-  ) => {
-    commit({
-      equipment: equipment.map((row, i) =>
-        i === index ? { ...row, ...patch } : row,
-      ),
-    });
-  };
-
-  return (
-    <div className={`${styles.serviceIntakeBlock} ${styles.cartServiceIntake}`}>
-      <div className={styles.serviceIntakeHead}>
-        <strong>Datos del Equipo y/o componente</strong>
-        <span>Puedes agregar, editar o quitar filas antes de cobrar.</span>
-      </div>
-      <div className={styles.equipTableWrap}>
-        <table className={styles.equipTable}>
-          <thead>
-            <tr>
-              <th style={{ width: 64 }}>Cant.</th>
-              <th>Descripción / Marca / Modelo</th>
-              <th style={{ width: 120 }}>Nº serie</th>
-              <th style={{ width: 150 }}>Estado físico</th>
-              <th style={{ width: 40 }} aria-label="Quitar" />
-            </tr>
-          </thead>
-          <tbody>
-            {equipment.map((row, idx) => {
-              const condUi = conditionUiFromStored(row.physicalCondition);
-              return (
-                <tr key={`${lineKey}-eq-${idx}`}>
-                  <td>
-                    <EquipQtyField
-                      value={row.quantity}
-                      onCommit={(n) => patchEquip(idx, { quantity: n })}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={row.description}
-                      onChange={(e) =>
-                        patchEquip(idx, { description: e.target.value })
-                      }
-                      placeholder="Ej. Laptop HP Pavilion 15"
-                      sx={fieldSx}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={row.serialNumber}
-                      onChange={(e) =>
-                        patchEquip(idx, { serialNumber: e.target.value })
-                      }
-                      placeholder="Opcional"
-                      sx={fieldSx}
-                    />
-                  </td>
-                  <td>
-                    <TextField
-                      select
-                      size="small"
-                      fullWidth
-                      value={condUi.preset}
-                      onChange={(e) => {
-                        const preset = e.target.value;
-                        if (preset === "Otro") {
-                          patchEquip(idx, {
-                            physicalCondition: condUi.other || "",
-                          });
-                          return;
-                        }
-                        patchEquip(idx, { physicalCondition: preset });
-                      }}
-                      sx={fieldSx}
-                    >
-                      {POS_PHYSICAL_CONDITION_PRESETS.map((opt) => (
-                        <MenuItem key={opt} value={opt}>
-                          {opt}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                    {condUi.preset === "Otro" ? (
-                      <TextField
-                        size="small"
-                        fullWidth
-                        value={condUi.other}
-                        onChange={(e) =>
-                          patchEquip(idx, {
-                            physicalCondition: e.target.value,
-                          })
-                        }
-                        placeholder="Describe el estado…"
-                        sx={{ ...fieldSx, mt: 0.75 }}
-                      />
-                    ) : null}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className={styles.equipRowRemove}
-                      disabled={equipment.length <= 1}
-                      onClick={() => {
-                        if (equipment.length <= 1) return;
-                        commit({
-                          equipment: equipment.filter((_, i) => i !== idx),
-                        });
-                      }}
-                      aria-label="Quitar fila"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <button
-        type="button"
-        className={styles.equipAddRowBtn}
-        onClick={() =>
-          commit({
-            equipment: [...equipment, emptyServiceEquipmentRow()],
-          })
-        }
-      >
-        <Plus size={14} style={{ display: "inline", marginRight: 4 }} />
-        Agregar fila
-      </button>
-      <div className={styles.serviceTextField}>
-        <label
-          className={`${styles.serviceFieldLabel} ${styles.serviceFieldLabelRequired}`}
-          htmlFor={`cart-service-failure-${lineKey}`}
-        >
-          Falla o Servicio solicitado
-        </label>
-        <TextField
-          id={`cart-service-failure-${lineKey}`}
-          fullWidth
-          size="small"
-          value={failure}
-          onChange={(e) =>
-            commit({ failureOrRequestedService: e.target.value })
-          }
-          placeholder="Describe la falla o el servicio…"
-          multiline
-          minRows={2}
-          maxRows={8}
-          sx={{
-            ...fieldSx,
-            "& .MuiInputBase-root": {
-              alignItems: "flex-start",
-              backgroundColor: "#fff",
-            },
-          }}
-        />
-      </div>
-      <div className={styles.serviceTextField}>
-        <label
-          className={styles.serviceFieldLabel}
-          htmlFor={`cart-service-obs-${lineKey}`}
-        >
-          Observaciones Técnicas al Recibir
-        </label>
-        <TextField
-          id={`cart-service-obs-${lineKey}`}
-          fullWidth
-          size="small"
-          value={techObs}
-          onChange={(e) =>
-            commit({ technicalObservationsOnReceipt: e.target.value })
-          }
-          placeholder="Opcional"
-          multiline
-          minRows={2}
-          maxRows={6}
-          sx={{
-            ...fieldSx,
-            "& .MuiInputBase-root": {
-              alignItems: "flex-start",
-              backgroundColor: "#fff",
-            },
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
 export default function PuntoDeVentaPage() {
-  const { can, hydrated } = usePermissions();
+  const { can, hydrated, isCashier } = usePermissions();
+  const canCashTab = can("pos.cash");
+  const [blindCloseOpen, setBlindCloseOpen] = useState(false);
+  const [blindCounted, setBlindCounted] = useState("");
+  const [blindReason, setBlindReason] = useState("");
   const pos = usePos();
+  // Generar link nuevo de una venta vencida: revisa productos/existencias/precios antes.
+  const linkRegen = useLinkRegeneration((fresh) => pos.applyRegeneratedLink(fresh));
   const historyListRef = useRef<HTMLDivElement>(null);
   const warrantiesTableRef = useRef<HTMLDivElement>(null);
   const cashSessionsListRef = useRef<HTMLDivElement>(null);
@@ -612,6 +395,8 @@ export default function PuntoDeVentaPage() {
   >("quote");
   const importTabChosenRef = useRef(false);
   const [manualOpen, setManualOpen] = useState(false);
+  /** Key de la línea de servicio del carrito que se está editando (null = alta nueva). */
+  const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [manualKind, setManualKind] = useState<"product" | "service">(
     "product",
   );
@@ -785,6 +570,7 @@ export default function PuntoDeVentaPage() {
   ]);
 
   const resetManualForm = () => {
+    setEditingLineKey(null);
     setManualKind("product");
     setManualServiceType(POS_SERVICE_TYPE_PRESETS[0]);
     setManualName("");
@@ -825,7 +611,99 @@ export default function PuntoDeVentaPage() {
     };
   };
 
+  const startEditService = (line: PosCartLine) => {
+    const intake = line.serviceIntake;
+    const storedType = String(intake?.serviceType || "");
+    const isPreset = (POS_SERVICE_TYPE_PRESETS as readonly string[]).includes(
+      storedType,
+    );
+    setEditingLineKey(line.key);
+    setManualKind("service");
+    setManualServiceType(isPreset ? storedType : "Otro");
+    setManualName(isPreset && storedType !== "Otro" ? "" : line.name);
+    setManualPrice(String(line.unitPrice ?? ""));
+    setManualQty(String(line.quantity || 1));
+    setManualUpc("");
+    setManualEquipRows(
+      intake?.equipment?.length
+        ? intake.equipment.map((eq) => {
+            const cond = conditionUiFromStored(eq.physicalCondition);
+            return {
+              key: newManualEquipRow().key + Math.random().toString(36).slice(2, 5),
+              quantity: String(eq.quantity || 1),
+              description: eq.description || "",
+              serialNumber: eq.serialNumber || "",
+              conditionPreset: cond.preset,
+              conditionOther: cond.other,
+            };
+          })
+        : [newManualEquipRow()],
+    );
+    setManualFailure(intake?.failureOrRequestedService || "");
+    setManualTechObs(intake?.technicalObservationsOnReceipt || "");
+    const wm = line.warrantyMode;
+    setManualWarranty({
+      choice:
+        wm === "none" || wm === "service_center"
+          ? wm
+          : wm === "months"
+            ? line.warrantyUnit === "years"
+              ? "years"
+              : "months"
+            : "",
+      amount:
+        wm === "months" && Number(line.warrantyMonths) > 0
+          ? Number(line.warrantyMonths)
+          : "",
+    });
+    setManualOpen(true);
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`.${styles.manualBox}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+
+  const cancelEditService = () => {
+    resetManualForm();
+    setManualOpen(false);
+  };
+
+  const saveEditedService = () => {
+    if (!editingLineKey) return;
+    const price = Number(String(manualPrice || "").trim());
+    const qty = parseInt(manualQty, 10);
+    const resolvedName =
+      manualServiceType === "Otro" ? manualName.trim() : manualServiceType;
+    const warrantyPayload = catalogWarrantyToPayload(
+      manualWarranty,
+      manualWarrantyOpts,
+    );
+    const warrantyMode =
+      warrantyPayload?.warrantyMode ||
+      (manualWarranty.choice === "years" || manualWarranty.choice === "months"
+        ? "months"
+        : manualWarranty.choice) ||
+      null;
+    pos.updateLine(editingLineKey, {
+      name: resolvedName,
+      unitPrice: price,
+      quantity: Number.isFinite(qty) && qty >= 1 ? qty : 1,
+      warrantyMode: warrantyMode as PosCartLine["warrantyMode"],
+      warrantyMonths: warrantyPayload?.warrantyMonths ?? null,
+      warrantyUnit:
+        (warrantyPayload?.warrantyUnit as "months" | "years" | null) || null,
+      serviceIntake: buildServiceIntake(),
+    });
+    resetManualForm();
+    setManualOpen(false);
+  };
+
   const submitManual = () => {
+    if (editingLineKey) {
+      saveEditedService();
+      return;
+    }
     const priceRaw = String(manualPrice || "").trim();
     const price = Number(priceRaw);
     const qty = parseInt(manualQty, 10);
@@ -1001,16 +879,24 @@ export default function PuntoDeVentaPage() {
               </span>
               Garantías
             </button>
-            <button
-              type="button"
-              className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
-              onClick={() => pos.setTab("caja")}
-            >
+            {canCashTab ? (
+              <button
+                type="button"
+                className={`${styles.posTab} ${pos.tab === "caja" ? styles.posTabActive : ""}`}
+                onClick={() => pos.setTab("caja")}
+              >
+                <span className={styles.posTabIcon}>
+                  <Wallet size={15} strokeWidth={2.25} />
+                </span>
+                Caja
+              </button>
+            ) : null}
+            <Link href="/punto-de-venta/links" className={styles.posTab}>
               <span className={styles.posTabIcon}>
-                <Wallet size={15} strokeWidth={2.25} />
+                <Link2 size={15} strokeWidth={2.25} />
               </span>
-              Caja
-            </button>
+              Links de pago
+            </Link>
           </div>
 
           <div className={styles.branchPicker}>
@@ -1055,7 +941,7 @@ export default function PuntoDeVentaPage() {
                   Reintentar
                 </button>
               ) : null}
-              {!(pos.cashLoading || pos.cashSync === "loading") &&
+              {!canCashTab ? null : !(pos.cashLoading || pos.cashSync === "loading") &&
               !pos.cashOpen &&
               pos.cashSync === "ready" ? (
                 <button
@@ -1083,7 +969,7 @@ export default function PuntoDeVentaPage() {
                 title={
                   pos.qzSettings.printerName
                     ? "Abre el cajón físico (sin cobrar)"
-                    : "Primero elige impresora en la pestaña Caja"
+                    : "Primero elige impresora en la pestaña Caja (admin)"
                 }
                 onClick={() => void pos.testQzDrawer()}
               >
@@ -1129,13 +1015,15 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashLoading ? "Verificando…" : "Reintentar"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -1174,17 +1062,19 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.cashBusy ? "Abriendo…" : "Abrir caja"}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.cashBannerSecondary}
-                    onClick={() => pos.setTab("caja")}
-                  >
-                    Ir a Caja
-                  </button>
+                  {canCashTab ? (
+                    <button
+                      type="button"
+                      className={styles.cashBannerSecondary}
+                      onClick={() => pos.setTab("caja")}
+                    >
+                      Ir a Caja
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
-            {pos.cashOpen && pos.cashExpected != null ? (
+            {pos.cashOpen && (pos.cashExpected != null || !canCashTab) ? (
               <div
                 className={`${styles.cashBanner} ${styles.cashBannerOk}`}
                 role="status"
@@ -1196,14 +1086,84 @@ export default function PuntoDeVentaPage() {
                   <div className={styles.cashBannerCopy}>
                     <p className={styles.cashBannerTitle}>Caja abierta</p>
                     <p className={styles.cashBannerText}>
-                      Esperado {money(pos.cashExpected)}
+                      {canCashTab ? `Esperado ${money(pos.cashExpected)}` : "Sesión en curso"}
                       {pos.hasCashPayment
                         ? " · esta venta incluye efectivo"
                         : ""}
                     </p>
                   </div>
                 </div>
+                {!canCashTab ? (
+                  <div className={styles.cashBannerActions}>
+                    <button
+                      type="button"
+                      className={styles.cashBannerPrimary}
+                      disabled={pos.cashBusy}
+                      onClick={() => {
+                        setBlindCounted("");
+                        setBlindReason("");
+                        setBlindCloseOpen(true);
+                      }}
+                    >
+                      Cerrar caja
+                    </button>
+                  </div>
+                ) : null}
               </div>
+            ) : null}
+
+            {!canCashTab ? (
+              <Dialog
+                open={blindCloseOpen}
+                onClose={() => (pos.cashBusy ? undefined : setBlindCloseOpen(false))}
+                maxWidth="xs"
+                fullWidth
+              >
+                <div style={{ padding: 20, display: "grid", gap: 14 }}>
+                  <h3 style={{ margin: 0 }}>Cerrar caja</h3>
+                  <p style={{ margin: 0, fontSize: 14, opacity: 0.8 }}>
+                    Cuenta el efectivo que hay en caja e indícalo aquí.
+                  </p>
+                  <PosNumberField
+                    label="Efectivo contado"
+                    value={blindCounted}
+                    emptyAs=""
+                    onCommit={(raw) => setBlindCounted(raw || "")}
+                    sx={{ ...fieldSx, width: "100%" }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Notas / motivo de descuadre (opcional)"
+                    value={blindReason}
+                    onChange={(e) => setBlindReason(e.target.value)}
+                    multiline
+                    minRows={2}
+                    sx={fieldSx}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      disabled={pos.cashBusy}
+                      onClick={() => setBlindCloseOpen(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.chargeBtn}
+                      disabled={pos.cashBusy}
+                      onClick={async () => {
+                        const ok = await pos.closeCashBlind(blindCounted, blindReason);
+                        if (ok) setBlindCloseOpen(false);
+                      }}
+                    >
+                      {pos.cashBusy ? "Cerrando…" : "Cerrar caja"}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
             ) : null}
 
             <section className={styles.customerBar} aria-label="Datos de la venta">
@@ -1271,7 +1231,10 @@ export default function PuntoDeVentaPage() {
                   <button
                     type="button"
                     className={styles.secondaryBtn}
-                    onClick={() => setManualOpen((v) => !v)}
+                    onClick={() => {
+                      if (manualOpen && editingLineKey) resetManualForm();
+                      setManualOpen((v) => !v);
+                    }}
                   >
                     <PenLine size={14} />
                     {manualOpen ? "Cerrar captura manual" : "Agregar sin catálogo"}
@@ -1325,7 +1288,7 @@ export default function PuntoDeVentaPage() {
                 <div className={styles.quoteBox}>
                   <div className={styles.manualHead}>
                     <strong>Cotización</strong>
-                    <span>Vigencia 5 días. Carga productos al carrito.</span>
+                    <span>Vigencia 10 días. Carga productos al carrito.</span>
                   </div>
                   {pos.quotePageAlert ? (
                     <div
@@ -1620,11 +1583,12 @@ export default function PuntoDeVentaPage() {
                 {manualOpen ? (
                   <div className={styles.manualBox}>
                     <div className={styles.manualHead}>
-                      <strong>Captura sin catálogo</strong>
+                      <strong>{editingLineKey ? "Editar servicio" : "Captura sin catálogo"}</strong>
                       <span>
                         Producto o servicio adicional. No descuenta inventario.
                       </span>
                     </div>
+                    {editingLineKey ? null : (
                     <div className={styles.manualKindToggle} role="tablist">
                       <button
                         type="button"
@@ -1653,6 +1617,7 @@ export default function PuntoDeVentaPage() {
                         Servicio adicional
                       </button>
                     </div>
+                    )}
                     <div className={styles.manualGrid}>
                       {manualKind === "service" ? (
                         <TextField
@@ -1967,10 +1932,22 @@ export default function PuntoDeVentaPage() {
                         size={14}
                         style={{ display: "inline", marginRight: 4 }}
                       />
-                      {manualKind === "service"
-                        ? "Agregar servicio"
-                        : "Agregar producto"}
+                      {editingLineKey
+                        ? "Guardar cambios"
+                        : manualKind === "service"
+                          ? "Agregar servicio"
+                          : "Agregar producto"}
                     </button>
+                    {editingLineKey ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={cancelEditService}
+                        style={{ marginLeft: 8 }}
+                      >
+                        Cancelar
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
                 <div className={styles.searchBlock}>
@@ -2467,15 +2444,52 @@ export default function PuntoDeVentaPage() {
                           </button>
                         </div>
                         {line.isManual && line.manualKind === "service" ? (
-                          <CartServiceIntakeEditor
-                            lineKey={line.key}
-                            intake={line.serviceIntake}
-                            onChange={(next) =>
-                              pos.updateLine(line.key, {
-                                serviceIntake: next,
-                              })
-                            }
-                          />
+                          <div className={styles.cartServiceSummary}>
+                            <div className={styles.cartServiceSummaryHead}>
+                              <strong>
+                                {line.serviceIntake?.serviceType || "Servicio"}
+                              </strong>
+                              <button
+                                type="button"
+                                className={styles.secondaryBtn}
+                                onClick={() => startEditService(line)}
+                              >
+                                <Pencil
+                                  size={14}
+                                  style={{ display: "inline", marginRight: 4 }}
+                                />
+                                Editar
+                              </button>
+                            </div>
+                            {(line.serviceIntake?.equipment || []).map(
+                              (eq, idx) => (
+                                <p
+                                  key={`${line.key}-sum-${idx}`}
+                                  className={styles.hitMeta}
+                                >
+                                  {eq.quantity} × {eq.description}
+                                  {eq.serialNumber
+                                    ? ` · N/S ${eq.serialNumber}`
+                                    : ""}
+                                  {eq.physicalCondition
+                                    ? ` · ${eq.physicalCondition}`
+                                    : ""}
+                                </p>
+                              ),
+                            )}
+                            {line.serviceIntake?.failureOrRequestedService ? (
+                              <p className={styles.hitMeta}>
+                                <em>Falla o servicio:</em>{" "}
+                                {line.serviceIntake.failureOrRequestedService}
+                              </p>
+                            ) : null}
+                            {line.serviceIntake?.technicalObservationsOnReceipt ? (
+                              <p className={styles.hitMeta}>
+                                <em>Observaciones:</em>{" "}
+                                {line.serviceIntake.technicalObservationsOnReceipt}
+                              </p>
+                            ) : null}
+                          </div>
                         ) : line.isManual ? (
                           <p
                             className={styles.hitMeta}
@@ -2850,7 +2864,10 @@ export default function PuntoDeVentaPage() {
                                 p.method === "efectivo_sucursal" ||
                                 p.method === "otro"
                                   ? "Monto recibido"
-                                  : "Monto a cobrar"
+                                  : p.method === "mercadopago_link" ||
+                                      p.method === "openpay_link"
+                                    ? "Monto del link (total)"
+                                    : "Monto a cobrar"
                               }
                               value={p.amount ?? ""}
                               emptyAs=""
@@ -2897,6 +2914,10 @@ export default function PuntoDeVentaPage() {
                                   ? "Ej. Vale de despensa, depósito…"
                                   : undefined
                               }
+                              disabled={
+                                p.method === "mercadopago_link" ||
+                                p.method === "openpay_link"
+                              }
                               className={styles.payLineReference}
                               fullWidth
                               sx={fieldSx}
@@ -2919,6 +2940,22 @@ export default function PuntoDeVentaPage() {
                         Agrega al menos una forma de pago para cobrar.
                       </p>
                     )}
+                    {pos.linkPaymentIssue ? (
+                      <p className={styles.payHint} role="alert" style={{ color: "#b91c1c" }}>
+                        {pos.linkPaymentIssue}
+                      </p>
+                    ) : pos.declaredLinkProvider ? (
+                      <p className={styles.payHint}>
+                        Usa el botón{" "}
+                        <strong>
+                          Link{" "}
+                          {pos.declaredLinkProvider === "openpay"
+                            ? "OpenPay"
+                            : "Mercado Pago"}
+                        </strong>{" "}
+                        para generar el link por el total de la venta.
+                      </p>
+                    ) : null}
 
                     <label
                       className={`${styles.facturaCheck} ${
@@ -2962,6 +2999,61 @@ export default function PuntoDeVentaPage() {
                 </div>
 
                 <div className={styles.cartChargeBar}>
+                  <div className={styles.payLinkBtnGroup}>
+                  {(
+                    [
+                      {
+                        provider: "mercadopago",
+                        label: "Mercado Pago",
+                        hint: "Tarjeta crédito/débito o saldo en cuenta",
+                        cls: styles.payLinkBtnMp,
+                      },
+                      {
+                        provider: "openpay",
+                        label: "OpenPay",
+                        hint: "Tarjeta, transferencia o efectivo en tienda",
+                        cls: styles.payLinkBtnOp,
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.provider}
+                      type="button"
+                      className={`${styles.payLinkBtn} ${opt.cls}`}
+                      title={
+                        pos.declaredLinkProvider === opt.provider
+                          ? opt.hint
+                          : `Para habilitarlo agrega la forma de pago «Link de pago ${opt.label}»`
+                      }
+                      disabled={
+                        pos.declaredLinkProvider !== opt.provider ||
+                        pos.charging ||
+                        pos.cart.length === 0 ||
+                        (Boolean(pos.guestPhone.trim()) && !pos.phoneValid) ||
+                        (pos.customerName.trim().length > 0 &&
+                          pos.customerName.trim().length < 2)
+                      }
+                      onClick={() => {
+                        (document.activeElement as HTMLElement | null)?.blur?.();
+                        void pos.chargeWithLink(opt.provider);
+                      }}
+                    >
+                      {pos.charging && pos.declaredLinkProvider === opt.provider ? (
+                        <Loader2 size={16} strokeWidth={2.4} className={styles.btnSpin} />
+                      ) : (
+                        <Link2 size={16} strokeWidth={2.4} />
+                      )}
+                      <span className={styles.payLinkBtnText}>
+                        <span className={styles.payLinkBtnTitle}>
+                          {pos.charging && pos.declaredLinkProvider === opt.provider
+                            ? "Generando link…"
+                            : "Link de pago"}
+                        </span>
+                        <span className={styles.payLinkBtnBrand}>{opt.label}</span>
+                      </span>
+                    </button>
+                  ))}
+                  </div>
                   <button
                     type="button"
                     className={styles.chargeBtn}
@@ -2972,6 +3064,7 @@ export default function PuntoDeVentaPage() {
                       (pos.customerName.trim().length > 0 &&
                         pos.customerName.trim().length < 2) ||
                       pos.payments.length === 0 ||
+                      pos.hasLinkPayment ||
                       !pos.settlement.balanced ||
                       pos.payments.some(
                         (p) =>
@@ -2986,7 +3079,9 @@ export default function PuntoDeVentaPage() {
                   >
                     {pos.charging
                       ? "Registrando venta…"
-                      : pos.remaining > 0.009
+                      : pos.hasLinkPayment
+                        ? "Pago por link"
+                        : pos.remaining > 0.009
                         ? `Falta ${money(pos.remaining)}`
                         : pos.changeDue > 0.009
                           ? `Cobrar · cambio ${money(pos.changeDue)}`
@@ -3790,6 +3885,24 @@ export default function PuntoDeVentaPage() {
                   }
                   sx={{ ...fieldSx, minWidth: 150, flex: "1 1 140px" }}
                 />
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.warrantyCashier}
+                    onChange={(e) => pos.setWarrantyCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"
@@ -3985,6 +4098,24 @@ export default function PuntoDeVentaPage() {
                   <MenuItem value="cancelled">Cancelada</MenuItem>
                   <MenuItem value="pending_payment">Pendiente de pago</MenuItem>
                 </TextField>
+                {pos.cashierOptions.length > 0 ? (
+                  <TextField
+                    select
+                    size="small"
+                    label="Cajero"
+                    value={pos.historyCashier}
+                    onChange={(e) => pos.setHistoryCashier(e.target.value)}
+                    sx={{ ...fieldSx, minWidth: 180, flex: "1 1 160px" }}
+                  >
+                    <MenuItem value="">Todos</MenuItem>
+                    {pos.cashierOptions.map((c) => (
+                      <MenuItem key={c.idUser} value={String(c.idUser)}>
+                        {c.name}
+                        {c.email ? ` · ${c.email}` : ""}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : null}
                 <div className={styles.historyFilterActions}>
                   <button
                     type="button"
@@ -4101,6 +4232,21 @@ export default function PuntoDeVentaPage() {
                               ) : null}
                               <span className={styles.historyFactSep} />
                               <span>PCinBOX</span>
+                              {!isCashier &&
+                              sale.cashierRole === "cashier" &&
+                              sale.cashierRealName ? (
+                                <>
+                                  <span className={styles.historyFactSep} />
+                                  <span
+                                    className={styles.cashierChip}
+                                    title="Venta realizada por un cajero"
+                                  >
+                                    <Store size={13} strokeWidth={2.4} aria-hidden />
+                                    <span className={styles.cashierChipLabel}>Cajero</span>
+                                    {sale.cashierRealName}
+                                  </span>
+                                </>
+                              ) : null}
                               {sale.customerPhone ? (
                                 <>
                                   <span className={styles.historyFactSep} />
@@ -4844,6 +4990,34 @@ export default function PuntoDeVentaPage() {
             )
           : null}
 
+        <RegenerateLinkDialog regen={linkRegen} />
+        {/* Con la revisión de regeneración abierta se oculta este modal: una sola capa a la vez. */}
+        {pos.paymentLinkSale && !linkRegen.open ? (
+          <PosPaymentLinkModal
+            sale={pos.paymentLinkSale}
+            error={pos.paymentLinkError}
+            busy={pos.paymentLinkBusy}
+            onClose={pos.closePaymentLink}
+            onRefresh={pos.refreshPaymentLinkSale}
+            onRetry={pos.regeneratePaymentLink}
+            onRegenerate={() => {
+              const s = pos.paymentLinkSale;
+              if (!s) return;
+              linkRegen.start({
+                idPosSale: s.idPosSale,
+                folio: s.folio,
+                provider: s.payments?.some((p) => p.method === "openpay_link")
+                  ? "openpay"
+                  : "mercadopago",
+                total: Number(s.total),
+              });
+            }}
+            onPrintTicket={(s) =>
+              pos.openTicket(s.idPosSale, { folio: s.folio, createdAt: s.createdAt })
+            }
+          />
+        ) : null}
+
         {pos.ticketOpen && pos.lastSale && typeof document !== "undefined"
           ? createPortal(
               <div
@@ -4860,10 +5034,12 @@ export default function PuntoDeVentaPage() {
                     placeSelf: "center",
                     borderRadius: 16,
                     width: "min(420px, 94vw)",
+                    position: "relative",
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <h3 style={{ marginTop: 0 }}>
+                  <ModalCloseX onClick={() => pos.setTicketOpen(false)} />
+                  <h3 style={{ marginTop: 0, paddingRight: 40 }}>
                     Venta {formatPosFolio(pos.lastSale.folio)}
                   </h3>
                   <p style={{ fontSize: 14 }}>
@@ -4890,13 +5066,6 @@ export default function PuntoDeVentaPage() {
                         style={{ display: "inline", marginRight: 6 }}
                       />
                       Imprimir ticket
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() => pos.setTicketOpen(false)}
-                    >
-                      Cerrar
                     </button>
                   </div>
                 </div>
@@ -5089,13 +5258,6 @@ export default function PuntoDeVentaPage() {
                   </div>
 
                   <div className={styles.cashSessionModalFooter}>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() => pos.setCashSessionDetail(null)}
-                    >
-                      Cerrar
-                    </button>
                     {(pos.cashSessionDetail.movementsTotal ?? 0) > 0 ? (
                       <a
                         className={styles.primaryOutlineBtn}

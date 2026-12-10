@@ -17,6 +17,11 @@ import CotizacionPdf, {
 } from "./pdf/CotizacionPdf";
 import { MANUAL_PRODUCT_IMAGE } from "./pdf/manualProductImage";
 import {
+  normalizeQuoteService,
+  quoteServicePdfDetail,
+  type QuoteServiceDetail,
+} from "./quoteService";
+import {
   emptyPosDeliveryForm,
   MAX_POS_DELIVERIES,
   normalizePosDeliveryForm,
@@ -55,6 +60,9 @@ export type QuoteCatalogProduct = {
   manual?: boolean;
   warrantyMonths?: number | null;
   warrantyMode?: string | null;
+  /** Servicio sin catálogo: trae equipo, falla y garantía en `service`. */
+  manualKind?: "service";
+  service?: QuoteServiceDetail | null;
 };
 
 export type QuoteDraftLine = QuoteCatalogProduct & { quantity: number | "" };
@@ -173,7 +181,11 @@ function normalizeDraftLine(raw: unknown): QuoteDraftLine | null {
   if (!Number.isSafeInteger(idProduct) || idProduct <= 0 || !name) return null;
   if (quantity === null) return null;
   if (!Number.isFinite(price) || price < 0) return null;
+  const service =
+    line.manualKind === "service" ? normalizeQuoteService(line.service) : null;
+  if (line.manualKind === "service" && !service) return null;
   return {
+    ...(service ? { manualKind: "service" as const, service } : {}),
     idProduct,
     name: name.slice(0, 180),
     description:
@@ -1097,6 +1109,106 @@ export default function useGenerarCotizacion(onCreated: () => void) {
     [requestPost, showLocalCart, syncFullCart],
   );
 
+  const lastManualId = useRef<number | null>(null);
+
+  const addManualService = useCallback(
+    async (input: {
+      name: string;
+      price: number;
+      quantity: number;
+      service: QuoteServiceDetail;
+      image?: string | null;
+    }) => {
+      const image = String(input.image || "").trim();
+      if (
+        image &&
+        (!image.startsWith("data:image/jpeg;base64,") || image.length > 700_000)
+      ) {
+        setError("La imagen no es válida o pesa demasiado.");
+        return false;
+      }
+      const name = input.name.trim().slice(0, 180);
+      const price = Math.round((Number(input.price) + Number.EPSILON) * 100) / 100;
+      const quantity = Math.round(Number(input.quantity));
+      const service = normalizeQuoteService(input.service);
+      if (name.length < 2) {
+        setError("Escribe el nombre del servicio (mínimo 2 caracteres).");
+        return false;
+      }
+      if (!Number.isFinite(price) || price <= 0 || price > 999999.99) {
+        // El POS no cobra líneas en $0: se evita llegar a un import que falle.
+        setError("El precio del servicio debe ser mayor a 0 y máximo 999,999.99.");
+        return false;
+      }
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
+        setError("La cantidad debe estar entre 1 y 999.");
+        return false;
+      }
+      if (!service) {
+        setError(
+          "Completa el equipo (descripción y estado físico), la falla o servicio solicitado y la garantía.",
+        );
+        return false;
+      }
+
+      const used = new Set<number>([
+        ...allLines.current.map((line) => line.idProduct),
+        ...orderedLines.current.map((line) => line.idProduct),
+      ]);
+      let idProduct = Date.now();
+      while (used.has(idProduct)) idProduct += 1;
+      lastManualId.current = idProduct;
+      const detail = quoteServicePdfDetail(service);
+      const product: QuoteCatalogProduct = {
+        idProduct,
+        name,
+        description: detail.description,
+        caracteristicas: detail.caracteristicas,
+        price,
+        image_url: image || "/producto-sin-foto.jpg",
+        upc: null,
+        sku: null,
+        active: true,
+        stock: 0,
+        stocksByBranch: [],
+        manual: true,
+        manualKind: "service",
+        service,
+      };
+
+      setError("");
+      if (!usesServerCart.current) {
+        const current = allLines.current;
+        if (current.length >= 100) {
+          setError("El carrito admite como máximo 100 productos.");
+          return false;
+        }
+        const next = [...current, { ...product, quantity }];
+        showLocalCart(next, Math.floor((next.length - 1) / CART_PAGE_SIZE) + 1);
+        return true;
+      }
+
+      try {
+        if (!pendingPins.current.includes(idProduct)) {
+          pendingPins.current = [...pendingPins.current, idProduct];
+        }
+        const response = await requestPost(
+          { ...product, quantity },
+          "/cotizaciones/admin/cart/lines",
+          { silent: true },
+        );
+        if (!asCartPayload(response.data)) throw new Error("cart");
+        await syncFullCart();
+        return true;
+      } catch (requestError) {
+        pendingPins.current = pendingPins.current.filter((id) => id !== idProduct);
+        setError(errorText(requestError, "No se pudo agregar el servicio."));
+        return false;
+      }
+    },
+    [requestPost, showLocalCart, syncFullCart],
+  );
+
   const setQuantity = useCallback(
     (idProduct: number, quantity: number | "") => {
       const next = quantity === "" ? "" : normalizeQuantity(quantity);
@@ -1302,6 +1414,39 @@ export default function useGenerarCotizacion(onCreated: () => void) {
     ],
   );
 
+  /**
+   * Edita un servicio sin catálogo ya en el carrito: agrega la versión nueva,
+   * le da el lugar de la anterior y quita la anterior.
+   */
+  const updateManualService = useCallback(
+    async (
+      oldId: number,
+      input: Parameters<typeof addManualService>[0],
+    ): Promise<boolean> => {
+      const source = lineOrderSource();
+      const base = addedOrder.current.slice();
+      for (const line of source) {
+        if (!base.includes(line.idProduct)) base.push(line.idProduct);
+      }
+      const oldIndex = base.indexOf(oldId);
+      lastManualId.current = null;
+      const ok = await addManualService(input);
+      if (!ok) return false;
+      const newId = lastManualId.current;
+      if (newId != null && oldIndex >= 0) {
+        const next = base.filter((id) => id !== newId);
+        next[oldIndex] = newId;
+        commitLineOrder(
+          next.filter((id, i) => next.indexOf(id) === i),
+          Math.floor(oldIndex / CART_PAGE_SIZE) + 1,
+        );
+      }
+      removeLine(oldId);
+      return true;
+    },
+    [addManualService, commitLineOrder, lineOrderSource, removeLine],
+  );
+
   const goToCartPage = useCallback(
     (page: number) => {
       const safePage = Math.max(1, Math.trunc(page) || 1);
@@ -1402,8 +1547,21 @@ export default function useGenerarCotizacion(onCreated: () => void) {
           !imageUrl ||
           imageUrl.includes("imagen-no-encontrada") ||
           imageUrl.includes("producto-sin-foto");
+        const service =
+          line.manualKind === "service"
+            ? normalizeQuoteService(line.service)
+            : null;
+        const serviceDetail = service ? quoteServicePdfDetail(service) : null;
         return {
           ...line,
+          ...(service
+            ? {
+                manualKind: "service" as const,
+                service,
+                description: serviceDetail?.description ?? null,
+                caracteristicas: serviceDetail?.caracteristicas ?? null,
+              }
+            : {}),
           quantity: quantityOrOne(line.quantity),
           manual,
           // Marcador liviano; el UI/PDF resuelven la foto de PC embebida.
@@ -1874,6 +2032,12 @@ export default function useGenerarCotizacion(onCreated: () => void) {
             manual,
           };
         });
+        // Datos del servicio sin catálogo: van al servidor, no al PDF del cliente.
+        const serviceById = new Map(
+          readyLines
+            .filter((line) => line.manualKind === "service" && line.service)
+            .map((line) => [String(line.idProduct), line.service] as const),
+        );
         const itemCount = pdfLines.reduce(
           (sum, line) => sum + line.quantity,
           0,
@@ -1933,6 +2097,12 @@ export default function useGenerarCotizacion(onCreated: () => void) {
                     manual: true,
                     name: String(line.name || "").trim().slice(0, 180),
                     upc: String(line.upc || "").trim().slice(0, 32) || null,
+                    ...(serviceById.has(String(line.idProduct))
+                      ? {
+                          manualKind: "service",
+                          service: serviceById.get(String(line.idProduct)),
+                        }
+                      : {}),
                   }
                 : {}),
             })),
@@ -2384,6 +2554,8 @@ export default function useGenerarCotizacion(onCreated: () => void) {
     total: money(cartAmount),
     addProduct,
     addManualProduct,
+    addManualService,
+    updateManualService,
     loadPreviewLines,
     setQuantity,
     reorderLine,

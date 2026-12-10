@@ -72,8 +72,11 @@
   text-overflow: ellipsis;
 }
 
+/* Tag de rol: cada rol con su propio color e ícono. */
 .identityMeta {
   display: inline-flex;
+  align-items: center;
+  gap: 5px;
   width: fit-content;
   max-width: 100%;
   padding: 2px 8px;
@@ -88,6 +91,36 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.roleCashier {
+  background: linear-gradient(135deg, #fff4dc 0%, #ffe6b3 100%);
+  border-color: #f0b94d;
+  color: #8a4b00;
+}
+
+.roleCustomer {
+  background: linear-gradient(135deg, #e8f4ff 0%, #cfe8ff 100%);
+  border-color: #7fb8f0;
+  color: #0b4f8a;
+}
+
+.roleAdmin {
+  background: linear-gradient(135deg, #bb3d4b 0%, #9a3139 100%);
+  border-color: #9a3139;
+  color: #fff;
+}
+
+.roleSupport {
+  background: linear-gradient(135deg, #f1e8ff 0%, #e2d0ff 100%);
+  border-color: #b794f4;
+  color: #5b21b6;
+}
+
+.roleProvider {
+  background: linear-gradient(135deg, #e3f7ef 0%, #c6eedd 100%);
+  border-color: #6fcaa0;
+  color: #0f6b46;
 }
 
 .idPill {

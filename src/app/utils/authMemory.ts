@@ -1,6 +1,6 @@
 /** JWT + rol UI solo en memoria (nunca localStorage). Cookie httpOnly = persistencia. */
 
-type MemoryAdminRole = "admin" | "support";
+type MemoryAdminRole = "admin" | "support" | "cashier";
 
 let memoryAccessToken: string | null = null;
 let memoryAdminRole: MemoryAdminRole | null = null;

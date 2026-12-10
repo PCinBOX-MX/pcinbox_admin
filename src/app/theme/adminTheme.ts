@@ -66,12 +66,26 @@ export const adminTheme = createTheme({
           borderRadius: 10,
           padding: "0.65rem 1.15rem",
           boxShadow: "none",
+          // Sin "transition: all": evita parpadeos de color/transparencia al pasar el puntero.
+          transition:
+            "transform 0.18s ease, box-shadow 0.22s ease, background-position 0.35s ease, border-color 0.2s ease, color 0.2s ease",
         },
+        // El degradado se desliza (background-position) en vez de cambiarse por otro:
+        // así nunca se resetea el color de fondo y el botón no se ve transparente.
         containedPrimary: {
-          background: `linear-gradient(135deg, ${primary} 0%, ${primaryDark} 100%)`,
+          backgroundColor: primary,
+          backgroundImage: `linear-gradient(135deg, ${primary} 0%, ${primaryDark} 50%, #7f2830 100%)`,
+          backgroundSize: "200% 100%",
+          backgroundPosition: "0% 0%",
           "&:hover": {
-            background: `linear-gradient(135deg, ${primaryDark} 0%, #7f2830 100%)`,
-            boxShadow: `0 8px 20px ${alpha(primary, 0.38)}`,
+            backgroundColor: primary,
+            backgroundPosition: "100% 0%",
+            transform: "translateY(-1px)",
+            boxShadow: `0 8px 20px ${alpha(primary, 0.32)}`,
+          },
+          "&:active": {
+            transform: "translateY(0)",
+            boxShadow: `0 3px 8px ${alpha(primary, 0.28)}`,
           },
         },
       },
@@ -147,10 +161,12 @@ export const adminTheme = createTheme({
           fontWeight: 700,
           fontSize: "0.875rem",
           "&.Mui-selected": {
-            background: `linear-gradient(135deg, ${primary} 0%, ${primaryDark} 100%)`,
+            backgroundColor: primary,
+            backgroundImage: `linear-gradient(135deg, ${primary} 0%, ${primaryDark} 100%)`,
             color: "#fff",
             "&:hover": {
-              background: `linear-gradient(135deg, ${primaryDark} 0%, #7f2830 100%)`,
+              backgroundColor: primaryDark,
+              backgroundImage: `linear-gradient(135deg, ${primaryDark} 0%, ${primaryDark} 100%)`,
             },
           },
         },

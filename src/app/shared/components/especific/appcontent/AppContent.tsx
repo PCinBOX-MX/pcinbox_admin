@@ -3,6 +3,7 @@
 import ModalComponent from "../modal/ModalComponent";
 import { useTheContext } from "@/app/hooks/global.hook";
 import useProtected from "@/app/hooks/protectedRoute.hook";
+import useRouteAccess from "@/app/hooks/routeAccess.hook";
 import { usePathname } from "next/navigation";
 import AdminSidebar from "../../layout/AdminSidebar";
 import React, { useEffect, useLayoutEffect, useRef } from "react";
@@ -30,13 +31,13 @@ export default function AppContent({
     socketPagosReady,
     socketServerReady,
     setRowsVentas,
-    setRowsVentasInvitados,
     setTableKey,
     setProductsProveedor,
   } = useTheContext();
   const pathName = usePathname();
 
   useProtected(pathName);
+  const routeAccess = useRouteAccess(pathName);
 
   // Scroll: el navegador en SPA/React suele perder Y en F5 por el shell corto.
   // Guardamos Y y lo reaplicamos cuando la página ya tiene altura.
@@ -153,14 +154,6 @@ export default function AppContent({
       setTableKey((prev) => prev + 1);
     };
 
-    const handleNewOrderInvitacion = (data: any) => {
-      setRowsVentasInvitados((prev) => ({
-        totalRows: prev.totalRows + 1,
-        data: [data, ...prev.data],
-      }));
-      setTableKey((prev) => prev + 1);
-    };
-
     const handlePayOxxo = (data: any) => {
       patchVentasOrder(data.idOrder, { statusPay: "paid" });
     };
@@ -197,22 +190,6 @@ export default function AppContent({
       });
     };
 
-    const handleUpdateOrderInvitacion = (data: any) => {
-      setRowsVentasInvitados((prev) => ({
-        ...prev,
-        data: prev.data.map((item) =>
-          item.id == data.id || item.referencia == data.idOrder
-            ? {
-                ...item,
-                pay_method: data.pay_method,
-                statusPay: data.statusPay,
-                statusShip: data.statusShip,
-                updatedAt: data.updatedAt,
-              }
-            : item,
-        ),
-      }));
-    };
 
     const handleUpdatedStock = (data: any) => {
       setProductsProveedor((prev) => {
@@ -249,23 +226,19 @@ export default function AppContent({
     };
 
     socket.on("newOrder", handleNewOrder);
-    socket.on("newOrderInvitacion", handleNewOrderInvitacion);
     socket.on("updateOrder", handleUpdateOrder);
-    socket.on("updateOrderInvitacion", handleUpdateOrderInvitacion);
     socket.on("paidOxxo", handlePayOxxo);
     socket.on("cancelledCompra", handleCancelledCompra);
     socket.on("updatedStock", handleUpdatedStock);
 
     return () => {
       socket.off("newOrder", handleNewOrder);
-      socket.off("newOrderInvitacion", handleNewOrderInvitacion);
       socket.off("updateOrder", handleUpdateOrder);
-      socket.off("updateOrderInvitacion", handleUpdateOrderInvitacion);
       socket.off("paidOxxo", handlePayOxxo);
       socket.off("cancelledCompra", handleCancelledCompra);
       socket.off("updatedStock", handleUpdatedStock);
     };
-  }, [socketPagosReady, setRowsVentas, setRowsVentasInvitados, setTableKey, setProductsProveedor]);
+  }, [socketPagosReady, setRowsVentas, setTableKey, setProductsProveedor]);
 
   useEffect(() => {
     const socket = socketServer.current;
@@ -306,6 +279,10 @@ export default function AppContent({
   }, [socketServerReady, setProductsProveedor]);
 
   const isAuthPage = isAuthPathname(pathName);
+
+  // Ruta no permitida / sin sesión / aún sin verificar: no se monta nada (ni sidebar
+  // ni página), así no se ve ni siquiera un instante ni se disparan sus peticiones.
+  if (routeAccess !== "allowed") return null;
 
   return (
     <div className={isAuthPage ? "auth-page-shell" : "admin-layout"}>

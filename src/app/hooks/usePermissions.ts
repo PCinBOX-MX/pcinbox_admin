@@ -15,7 +15,7 @@ import { getAdminMemoryToken } from "../utils/authMemory";
 export { clearAdminRole, persistAdminRole, readAdminRole } from "../constants/permissions";
 
 /** Fallback: JWT en memoria (solo UI; la verdad es DB vía /user/session). */
-function roleFromToken(): AdminRole | null {
+export function roleFromToken(): AdminRole | null {
   if (typeof window === "undefined") return null;
   const token = getAdminMemoryToken();
   if (!token || !token.includes(".")) return null;
@@ -92,5 +92,6 @@ export default function usePermissions() {
     hydrated,
     isAdmin: role === "admin",
     isSupport: role === "support",
+    isCashier: role === "cashier",
   };
 }

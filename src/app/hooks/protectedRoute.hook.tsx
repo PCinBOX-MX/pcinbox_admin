@@ -7,7 +7,12 @@ import {
   getAdminMemoryToken,
   setAdminMemoryToken,
 } from "../utils/authMemory";
-import { persistAdminRole, normalizeAdminRole } from "../constants/permissions";
+import {
+  homePathForRole,
+  isPathAllowedForRole,
+  normalizeAdminRole,
+  persistAdminRole,
+} from "../constants/permissions";
 
 export default function useProtectedRoute(pathname: string) {
   const router = useRouter();
@@ -26,7 +31,7 @@ export default function useProtectedRoute(pathname: string) {
 
         if (resp && resp.status === 200) {
           const role = normalizeAdminRole(resp.data?.data?.role);
-          if (role === "admin" || role === "support") {
+          if (role === "admin" || role === "support" || role === "cashier") {
             persistAdminRole(role);
             if (!getAdminMemoryToken()) {
               try {
@@ -38,7 +43,10 @@ export default function useProtectedRoute(pathname: string) {
               }
             }
             if (pathname === "/features/auth/Login" || pathname === "/") {
-              router.replace("/dashboard");
+              router.replace(homePathForRole(role));
+            } else if (!isPathAllowedForRole(role, pathname)) {
+              // El cajero no puede abrir otros módulos del panel.
+              router.replace(homePathForRole(role));
             }
             return;
           }

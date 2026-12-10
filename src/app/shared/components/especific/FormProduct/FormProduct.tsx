@@ -1,7 +1,10 @@
 "use client";
 
 import { useTheContext } from "@/app/hooks/global.hook";
-import { providerUsesProfitMargin } from "@/app/constants/providers.constants";
+import {
+  PROVIDER_DICOTECH,
+  providerUsesProfitMargin,
+} from "@/app/constants/providers.constants";
 import { ProductsI } from "@/app/interfaces/products/products.interface";
 import ProveedoresUtils from "@/app/services/utils/proveedores.utils";
 import CatalogWarrantyFields from "../CatalogWarrantyFields";
@@ -84,6 +87,9 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
   );
   /** Archivos nuevos pendientes de subir (mismo orden que los blobs en productImages). */
   const [newImageFiles, setNewImageFiles] = useState<File[]>([]);
+  const [conoceMas, setConoceMas] = useState<string>(
+    () => dataProductProp.conoceMas ?? "",
+  );
   const [imageError, setImageError] = useState<string | null>(null);
   const imageSectionRef = useRef<HTMLDivElement>(null);
   const initialImageUrlsRef = useRef<string[]>(
@@ -267,6 +273,7 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
         formData.append("licenseType", licenseFields.licenseType);
       }
       formData.append("caracteristicas", JSON.stringify(caracteristicas));
+      formData.append("conoceMas", conoceMas);
 
       appendCatalogWarrantyToFormData(formData, warrantyState, {
         providerId,
@@ -361,6 +368,7 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
           ? asNumber(event?.profitMargin, item.profitMargin ?? 0)
           : item.profitMargin,
         caracteristicas: saved.caracteristicas ?? caracteristicas,
+        conoceMas: saved.conoceMas ?? (conoceMas.trim() || null),
         licenseType: productIsLicense
           ? (saved.licenseType ?? licenseFields.licenseType)
           : item.licenseType,
@@ -433,6 +441,7 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
     setProductImages(initialUrls);
     setImageError(null);
 
+    setConoceMas(dataProductProp.conoceMas ?? "");
     const caracs = parseCaracteristicasRaw(dataProductProp.caracteristicas);
     const tipo = productIsPc ? extractTipo(caracs) : null;
     setSelectedPcTipo(tipo);
@@ -836,6 +845,18 @@ const FormProduct = ({ dataProductProp }: { dataProductProp: ProductsI }) => {
                 : undefined
           }
         />
+        <TextField
+          label="Conoce más (opcional)"
+          multiline
+          minRows={4}
+          variant="outlined"
+          fullWidth
+          value={conoceMas}
+          inputProps={{ "data-testid": "edit-conoce-mas" }}
+          onChange={(e) => setConoceMas(e.target.value)}
+          helperText={"Información adicional que se mostrará en la sección «Conoce más» del detalle del producto."}
+        />
+
       </Stack>
 
       <StickyFormAction>

@@ -86,16 +86,6 @@ interface ContextProps {
       data: SalesI[];
     }>
   >;
-  rowsVentasInvitados: {
-    totalRows: number;
-    data: any[];
-  };
-  setRowsVentasInvitados: Dispatch<
-    SetStateAction<{
-      totalRows: number;
-      data: any[];
-    }>
-  >;
   showSpinner: boolean;
   setShowSpinner: Dispatch<SetStateAction<boolean>>;
   dataProducts: ProductsI[];
@@ -166,11 +156,6 @@ const CreateContext = createContext<ContextProps>({
   setDataCategoria: () => {},
   tableKey: 0,
   setTableKey: () => {},
-  rowsVentasInvitados: {
-    totalRows: 0,
-    data: [],
-  },
-  setRowsVentasInvitados: () => {},
 });
 
 export const GlobalProvider = ({ children }: { children: any }) => {
@@ -206,13 +191,6 @@ export const GlobalProvider = ({ children }: { children: any }) => {
   const [rowsVentas, setRowsVentas] = useState<{
     totalRows: number;
     data: SalesI[];
-  }>({
-    totalRows: 0,
-    data: [],
-  });
-  const [rowsVentasInvitados, setRowsVentasInvitados] = useState<{
-    totalRows: number;
-    data: any[];
   }>({
     totalRows: 0,
     data: [],
@@ -553,8 +531,6 @@ export const GlobalProvider = ({ children }: { children: any }) => {
         socketCronReady,
         rowsVentas,
         setRowsVentas,
-        rowsVentasInvitados,
-        setRowsVentasInvitados,
         showSpinner,
         setShowSpinner,
         dataCategoria,

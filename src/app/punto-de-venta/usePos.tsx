@@ -16,6 +16,7 @@ import {
   PosPaymentMethod,
   PosProductHit,
   PosProductSerial,
+  PosPaymentLinkProvider,
   PosSale,
   PosServiceIntake,
   POS_PHONE_LADAS,
@@ -96,6 +97,8 @@ const FILTER_FETCH_DEBOUNCE_MS = 400;
 const CART_SEARCH_DEBOUNCE_MS = 350;
 /** Líneas visibles por página en el carrito. */
 const CART_PAGE_SIZE = 3;
+
+export type PosLinkProvider = "mercadopago" | "openpay";
 
 type PosTab = "cobrar" | "historial" | "caja" | "garantias";
 
@@ -918,6 +921,17 @@ type QuoteManualImport = {
   upc?: string | null;
   quantity: number;
   unitPrice: number;
+  /** "service": servicio sin catálogo; trae `service` con equipo, falla y garantía. */
+  manualKind?: "product" | "service";
+  service?: {
+    serviceType: string;
+    equipment: PosServiceIntake["equipment"];
+    failureOrRequestedService: string;
+    technicalObservationsOnReceipt: string;
+    warrantyMode: "months" | "none" | "service_center";
+    warrantyMonths: number | null;
+    warrantyUnit: "months" | "years" | null;
+  } | null;
 };
 
 type QuoteAssemblyImport = {
@@ -1195,6 +1209,8 @@ function quoteFreshnessKey(
       it.quantity,
       it.unitPrice,
       it.upc || null,
+      it.manualKind || "product",
+      it.service ? JSON.stringify(it.service) : null,
     ]),
     assembly: payload.assembly
       ? [payload.assembly.unitPrice, payload.assembly.quantity]
@@ -1253,6 +1269,47 @@ function unavailableToCartLine(
   };
 }
 
+/** Servicio sin catálogo de la cotización, completo para poder cobrarlo en el POS. */
+function quotedServiceLine(input: {
+  key: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  service: NonNullable<QuoteManualImport["service"]>;
+}): PosCartLine {
+  const quantity = Math.max(1, Math.round(input.quantity));
+  const { service } = input;
+  return {
+    key: input.key,
+    productId: 0,
+    name: input.name,
+    sku: null,
+    upc: null,
+    unitPrice: roundMoney(input.unitPrice),
+    quantity,
+    discountPct: 0,
+    branchId: null,
+    branchLabel: "Servicio adicional",
+    stockBranch: 999999,
+    stocksByBranch: [],
+    imageUrl: null,
+    requiresSerial: false,
+    warrantyMode: service.warrantyMode,
+    warrantyMonths: service.warrantyMode === "months" ? service.warrantyMonths : null,
+    warrantyUnit: service.warrantyMode === "months" ? service.warrantyUnit || "months" : null,
+    serials: [],
+    isManual: true,
+    manualKind: "service",
+    serviceIntake: {
+      serviceType: service.serviceType || input.name,
+      equipment: service.equipment.map((row) => ({ ...row })),
+      failureOrRequestedService: service.failureOrRequestedService,
+      technicalObservationsOnReceipt: service.technicalObservationsOnReceipt,
+    },
+    quotePriceLocked: true,
+  };
+}
+
 /** Producto sin catálogo o ensamble, con el precio ya fijado por la cotización. */
 function quotedCaptureLine(input: {
   key: string;
@@ -1295,6 +1352,8 @@ export default function usePos() {
   const { isAdmin, hydrated, can } = usePermissions();
   const { searchParams, setQueryParams } = useQueryParams();
 
+  // El cajero no ve la pestaña Caja (corte/apertura/impresora): solo admin y support.
+  const canCashTab = can("pos.cash");
   const tabFromUrl = parsePosTab(searchParams.get("tab"));
   const [tab, setTabState] = useState<PosTab>(tabFromUrl);
   const tabSyncLockRef = useRef(false);
@@ -1310,6 +1369,7 @@ export default function usePos() {
 
   const setTab = useCallback(
     (next: PosTab) => {
+      if (next === "caja" && hydrated && !canCashTab) return;
       if (next === tab) {
         // Re-click: solo anclar al inicio del POS (sin pelear con la URL).
         if (typeof window !== "undefined") {
@@ -1338,8 +1398,13 @@ export default function usePos() {
         });
       }
     },
-    [setQueryParams, tab],
+    [setQueryParams, tab, hydrated, canCashTab],
   );
+
+  // URL directa (?tab=caja) o sesión previa: regresa al cajero a Cobrar.
+  useEffect(() => {
+    if (hydrated && !canCashTab && tab === "caja") setTab("cobrar");
+  }, [hydrated, canCashTab, tab, setTab]);
 
   const [branches, setBranches] = useState<PosBranch[]>([]);
   // null hasta hidratar localStorage (evita mismatch SSR).
@@ -1450,6 +1515,10 @@ export default function usePos() {
   } | null>(null);
   const [charging, setCharging] = useState(false);
   const [lastSale, setLastSale] = useState<PosSale | null>(null);
+  /** Venta pendiente cuyo link de Mercado Pago se muestra en el modal. */
+  const [paymentLinkSale, setPaymentLinkSale] = useState<PosSale | null>(null);
+  const [paymentLinkError, setPaymentLinkError] = useState<string | null>(null);
+  const [paymentLinkBusy, setPaymentLinkBusy] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const [history, setHistory] = useState<PosSale[]>([]);
@@ -1474,6 +1543,12 @@ export default function usePos() {
   const [historyStatus, setHistoryStatus] = useState(
     () => searchParams.get("hStatus") || "",
   );
+  const [historyCashier, setHistoryCashier] = useState(
+    () => searchParams.get("hCashier") || "",
+  );
+  const [cashierOptions, setCashierOptions] = useState<
+    { idUser: number; name: string; email?: string | null }[]
+  >([]);
   const [detailSale, setDetailSale] = useState<PosSale | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const cancelPasswordRef = useRef("");
@@ -1504,6 +1579,9 @@ export default function usePos() {
   );
   const [warrantyTo, setWarrantyTo] = useState(
     () => searchParams.get("wTo") || "",
+  );
+  const [warrantyCashier, setWarrantyCashier] = useState(
+    () => searchParams.get("wCashier") || "",
   );
   const [warrantyDetail, setWarrantyDetail] = useState<PosSale | null>(null);
 
@@ -1580,6 +1658,8 @@ export default function usePos() {
   const requestedCostIdsRef = useRef<Set<number>>(new Set());
   const requestGetRef = useRef(requestGet);
   requestGetRef.current = requestGet;
+  const requestPostRef = useRef(requestPost);
+  requestPostRef.current = requestPost;
 
   /** Pide costos al servidor y los guarda; lanza si la petición falla. */
   const fetchUnitCosts = useCallback(async (ids: number[]) => {
@@ -2112,7 +2192,8 @@ export default function usePos() {
       }
       await loadCashStatus({ retries: 2 });
       setQueryParams({ cPage: null });
-      await loadCashSessions(1);
+      // El cajero no ve el historial de sesiones (pestaña Caja): solo admin/soporte.
+      if (can("pos.cash")) await loadCashSessions(1);
       const alreadyOpen = Boolean(opened?.alreadyOpen);
       setDataModal({
         isOpen: true,
@@ -2132,6 +2213,7 @@ export default function usePos() {
       setCashBusy(false);
     }
   }, [
+    can,
     branchId,
     openingFloat,
     cashNotes,
@@ -2141,6 +2223,61 @@ export default function usePos() {
     setQueryParams,
     setDataModal,
   ]);
+
+  /** Cierre a ciegas del cajero: solo cuenta el efectivo, sin ver esperado ni diferencia. */
+  const closeCashBlind = useCallback(
+    async (countedRaw: string, reason: string): Promise<boolean> => {
+      if (!branchId) return false;
+      const counted = Number(countedRaw);
+      if (countedRaw.trim() === "" || !Number.isFinite(counted) || counted < 0) {
+        setDataModal({
+          isOpen: true,
+          title: "Conteo inválido",
+          content: "Indica el efectivo contado al cierre.",
+          type: "warning",
+          showActions: true,
+          onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+          onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+        });
+        return false;
+      }
+      setCashBusy(true);
+      try {
+        await requestPost(
+          {
+            branchId,
+            closingCounted: counted,
+            notes: null,
+            differenceReason: reason.trim() || null,
+          },
+          "/pos/cash/close",
+        );
+        setCashOpen(false);
+        setCashSession(null);
+        setCashExpected(null);
+        setCashPaymentSummary(null);
+        writeCashHint({ branchId, open: false, idCashSession: null });
+        setCashSync("ready");
+        setCashSyncMessage(null);
+        await loadCashStatus({ retries: 2 });
+        setDataModal({
+          isOpen: true,
+          title: "Caja cerrada",
+          content: "La caja se cerró correctamente.",
+          type: "success",
+          showActions: true,
+          onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+          onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+        });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setCashBusy(false);
+      }
+    },
+    [branchId, requestPost, loadCashStatus, setDataModal],
+  );
 
   const addCashMovement = useCallback(
     async (type: "cash_in" | "cash_out") => {
@@ -3298,14 +3435,22 @@ export default function usePos() {
       const notAdded = unavailable.filter((it) => !addedKeys.has(it.key));
       const extraUnits = extras.reduce((sum, line) => sum + line.item.quantity, 0);
       const quotedLines = (payload.manualItems || []).map((item, index) =>
-        quotedCaptureLine({
-          key: `quote-manual-${stamp}-${index}`,
-          name: item.name,
-          upc: item.upc || null,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          branchLabel: "Captura manual",
-        }),
+        item.manualKind === "service" && item.service
+          ? quotedServiceLine({
+              key: `quote-service-${stamp}-${index}`,
+              name: item.name,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              service: item.service,
+            })
+          : quotedCaptureLine({
+              key: `quote-manual-${stamp}-${index}`,
+              name: item.name,
+              upc: item.upc || null,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              branchLabel: "Captura manual",
+            }),
       );
       const equipos = Math.min(
         999,
@@ -3430,7 +3575,7 @@ export default function usePos() {
           ? `${extraLines.length} entraron como captura manual`
           : "",
         quotedLines.length
-          ? `${quotedLines.length} de la cotización (sin catálogo o ensamble)`
+          ? `${quotedLines.length} de la cotización (sin catálogo, servicios o ensamble)`
           : "",
         (payload.equipmentCount || 1) > 1
           ? `cantidades de ${payload.equipmentCount} equipos`
@@ -3652,7 +3797,7 @@ export default function usePos() {
             title: "No se pudo cargar",
             message:
               res?.data?.message ||
-              "No se pudo cargar la cotización. Verifica el número o pide una cotización nueva (vigencia 5 días).",
+              "No se pudo cargar la cotización. Verifica el número o pide una cotización nueva (vigencia 10 días).",
           });
           return;
         }
@@ -3674,7 +3819,7 @@ export default function usePos() {
           message:
             apiMessage ||
             (isExpired || isMissing
-              ? "Los PDF de cotización se eliminan automáticamente a los 5 días desde su creación, por lo que ya no se pueden cargar sus productos al POS. Solicita una cotización nueva desde la tienda."
+              ? "Los PDF de cotización se eliminan automáticamente a los 10 días desde su creación, por lo que ya no se pueden cargar sus productos al POS. Solicita una cotización nueva desde la tienda."
               : e?.message || "No se encontró la cotización."),
         });
       } finally {
@@ -3923,7 +4068,7 @@ export default function usePos() {
           const method = (
             rawMethod === "tarjeta_sucursal"
               ? "tarjeta_credito_sucursal"
-              : rawMethod === "openpay_link"
+              : rawMethod === "openpay_link" || rawMethod === "mercadopago_link"
                 ? "otro"
                 : rawMethod
           ) as PosPaymentMethod;
@@ -3931,8 +4076,11 @@ export default function usePos() {
           const amount = roundMoney(Number(payment.amount) || 0);
           const reference = String(payment.reference || "").trim();
           const referenceText = (
-            rawMethod === "openpay_link" && !reference.toLowerCase().includes("openpay")
-              ? `OpenPay${reference ? ` · ${reference}` : ""}`
+            rawMethod === "mercadopago_link" &&
+            !reference.toLowerCase().includes("mercado")
+              ? `Mercado Pago${reference ? ` · ${reference}` : ""}`
+              : rawMethod === "openpay_link" && !reference.toLowerCase().includes("openpay")
+                ? `OpenPay${reference ? ` · ${reference}` : ""}`
               : reference
           ).slice(0, 255);
           return {
@@ -4354,7 +4502,9 @@ export default function usePos() {
           title:
             status === 404
               ? "No hay una venta POS con ese folio"
-              : "No se pudo consultar el folio",
+              : status === 409
+                ? "Este folio no se puede importar"
+                : "No se pudo consultar el folio",
           message:
             apiMessage ||
             (status === 404
@@ -4468,8 +4618,17 @@ export default function usePos() {
 
   const updatePayment = useCallback(
     (id: string, patch: Partial<PosPaymentLine>) => {
-      setPayments((prev) =>
-        prev.map((p) => {
+      setPayments((prev) => {
+        // Un link de pago cubre todo el total: al elegirlo queda como única forma de pago.
+        if (
+          (patch.method === "mercadopago_link" ||
+            patch.method === "openpay_link") &&
+          prev.some((p) => p.id === id)
+        ) {
+          const line = prev.find((p) => p.id === id)!;
+          return [{ ...line, method: patch.method, amount: null, reference: "" }];
+        }
+        return prev.map((p) => {
           if (p.id !== id) return p;
           const next = { ...p, ...patch };
           // Al pasar a método con cambio, el monto recibido vuelve a vacío.
@@ -4481,8 +4640,8 @@ export default function usePos() {
             next.amount = null;
           }
           return next;
-        }),
-      );
+        });
+      });
     },
     [],
   );
@@ -4491,7 +4650,42 @@ export default function usePos() {
     setPayments((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const executeCharge = useCallback(async () => {
+  // --- Links de pago declarados como forma de pago -----------------------------------
+  const linkLines = payments.filter(
+    (p) => p.method === "mercadopago_link" || p.method === "openpay_link",
+  );
+  const hasLinkPayment = linkLines.length > 0;
+  const linkPaymentIssue =
+    hasLinkPayment && payments.length > 1
+      ? "El link de pago cubre todo el total: deja solo esa forma de pago o quítala para cobrar de otra forma."
+      : null;
+  /** Proveedor cuyo botón de link está habilitado (solo si es la única forma de pago). */
+  const declaredLinkProvider: PosLinkProvider | null =
+    hasLinkPayment && !linkPaymentIssue
+      ? linkLines[0]!.method === "openpay_link"
+        ? "openpay"
+        : "mercadopago"
+      : null;
+
+  // El monto del link siempre es el total de la venta.
+  useEffect(() => {
+    if (payments.length !== 1) return;
+    const only = payments[0]!;
+    if (only.method !== "mercadopago_link" && only.method !== "openpay_link") return;
+    const t = roundMoney(totals.total);
+    if (t > 0 && only.amount !== t) {
+      setPayments((prev) =>
+        prev.length === 1 &&
+        (prev[0]!.method === "mercadopago_link" ||
+          prev[0]!.method === "openpay_link")
+          ? [{ ...prev[0]!, amount: t }]
+          : prev,
+      );
+    }
+  }, [payments, totals.total]);
+
+  const executeCharge = useCallback(async (opts?: { paymentLink?: PosLinkProvider }) => {
+    const linkMode = Boolean(opts?.paymentLink);
     if (chargeLockRef.current || charging) return;
     chargeLockRef.current = true;
     setCharging(true);
@@ -4504,10 +4698,12 @@ export default function usePos() {
       const fullPhone = phoneDigits
         ? `${phoneLada} ${phoneDigits}`.trim()
         : null;
-      const usesCash = payments.some((p) => p.method === "efectivo_sucursal");
+      const usesCash =
+        !linkMode && payments.some((p) => p.method === "efectivo_sucursal");
       const res = await requestPost(
         {
           idempotencyKey,
+          paymentLink: opts?.paymentLink || undefined,
           branchId,
           customerUserId,
           customerName: customerName.trim() || null,
@@ -4556,11 +4752,13 @@ export default function usePos() {
               Boolean(l.folioPriceLocked) && linkedPosFolio != null,
             serials: l.serials.map((s) => s.trim()).filter(Boolean),
           })),
-          payments: payments.map((p) => ({
-            method: p.method,
-            amount: Number(p.amount) || 0,
-            reference: p.reference || null,
-          })),
+          payments: linkMode
+            ? []
+            : payments.map((p) => ({
+                method: p.method,
+                amount: Number(p.amount) || 0,
+                reference: p.reference || null,
+              })),
         },
         "/pos/sales",
       );
@@ -4568,6 +4766,12 @@ export default function usePos() {
       setLastSale(sale);
       setTicketOpen(false);
       clearCart();
+      if (linkMode) {
+        // Venta pendiente: se muestra el link; no hay cajón ni ticket hasta que paguen.
+        setPaymentLinkError(res?.data?.paymentLinkError || null);
+        setPaymentLinkSale(sale);
+        return;
+      }
       if (usesCash) void loadCashStatus();
 
       const qz = loadQzSettings();
@@ -4692,8 +4896,40 @@ export default function usePos() {
     [cart, payments, setDataModal],
   );
 
-  const charge = useCallback(async () => {
+  const charge = useCallback(async (opts?: { paymentLink?: PosLinkProvider }) => {
+    const linkMode = Boolean(opts?.paymentLink);
     if (chargeLockRef.current || chargeConfirmOpenRef.current || charging) return;
+
+    const warnLink = (title: string, content: string) =>
+      setDataModal({
+        isOpen: true,
+        title,
+        content,
+        type: "warning",
+        showActions: true,
+        onClose: () => setDataModal((p) => ({ ...p, isOpen: false })),
+        onConfirm: async () => setDataModal((p) => ({ ...p, isOpen: false })),
+      });
+    if (!linkMode && hasLinkPayment) {
+      warnLink(
+        "Esta venta se paga con link",
+        "Elegiste una forma de pago de link: usa el botón del link de pago para generarlo, o quítala para cobrar de otra forma.",
+      );
+      return;
+    }
+    if (linkMode) {
+      if (linkPaymentIssue) {
+        warnLink("Revisa las formas de pago", linkPaymentIssue);
+        return;
+      }
+      if (declaredLinkProvider !== opts?.paymentLink) {
+        warnLink(
+          "Falta la forma de pago",
+          `Agrega la forma de pago «${opts?.paymentLink === "openpay" ? "Link de pago OpenPay" : "Link de pago Mercado Pago"}» para generar este link.`,
+        );
+        return;
+      }
+    }
 
     if (cart.length === 0) {
       setDataModal({
@@ -4867,7 +5103,7 @@ export default function usePos() {
       return;
     }
 
-    if (payments.length === 0) {
+    if (!linkMode && payments.length === 0) {
       setDataModal({
         isOpen: true,
         title: "Sin formas de pago",
@@ -4880,7 +5116,7 @@ export default function usePos() {
       return;
     }
 
-    if (settlement.nonCashOverpay > 0.009) {
+    if (!linkMode && settlement.nonCashOverpay > 0.009) {
       setDataModal({
         isOpen: true,
         title: "Monto de pago excedido",
@@ -4894,7 +5130,7 @@ export default function usePos() {
       return;
     }
 
-    if (!settlement.balanced) {
+    if (!linkMode && !settlement.balanced) {
       setDataModal({
         isOpen: true,
         title: "Falta por pagar",
@@ -4908,6 +5144,7 @@ export default function usePos() {
     }
 
     if (
+      !linkMode &&
       payments.some(
         (p) =>
           p.amount == null ||
@@ -4928,6 +5165,7 @@ export default function usePos() {
     }
 
     if (
+      !linkMode &&
       payments.some(
         (p) => p.method === "otro" && p.reference.trim().length < 2,
       )
@@ -4945,7 +5183,8 @@ export default function usePos() {
       return;
     }
 
-    const usesCash = payments.some((p) => p.method === "efectivo_sucursal");
+    const usesCash =
+      !linkMode && payments.some((p) => p.method === "efectivo_sucursal");
     if (usesCash && !cashOpen) {
       const synced = await loadCashStatus({ retries: 2 });
       if (synced !== true) {
@@ -5090,11 +5329,19 @@ export default function usePos() {
           ? "Cobro debajo del costo"
           : unverifiedCostLines.length > 0
             ? "Costo sin verificar"
-            : "Confirmar cobro",
+            : linkMode
+              ? `¿Generar link de ${opts?.paymentLink === "openpay" ? "OpenPay" : "Mercado Pago"}?`
+              : "Confirmar cobro",
       type: "warning",
       showActions: true,
       maxWidth: costWarning ? "540px" : "420px",
-      confirmLabel: costWarning ? "Cobrar de todos modos" : "Cobrar ahora",
+      confirmLabel: costWarning
+        ? linkMode
+          ? "Generar de todos modos"
+          : "Cobrar de todos modos"
+        : linkMode
+          ? "Sí, generar link"
+          : "Cobrar ahora",
       cancelLabel: "Volver",
       content: (
         <div
@@ -5114,8 +5361,33 @@ export default function usePos() {
               color: "#57534e",
             }}
           >
-            Revisa el total antes de registrar la venta.
+            {linkMode
+              ? "Se registrará la venta como pendiente de pago y se apartará el inventario. Se confirmará sola cuando el cliente pague."
+              : "Revisa el total antes de registrar la venta."}
           </p>
+          {linkMode ? (
+            <div
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e7e5e4",
+                background: "#fafaf9",
+                padding: "10px 12px",
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: "#44403c",
+              }}
+            >
+              <strong style={{ display: "block", marginBottom: 2 }}>
+                El cliente podrá pagar con:
+              </strong>
+              {opts?.paymentLink === "openpay"
+                ? "Tarjeta de crédito, tarjeta de débito, transferencia o efectivo en establecimientos."
+                : "Tarjeta de crédito, tarjeta de débito o saldo en su cuenta de Mercado Pago."}
+              <span style={{ display: "block", marginTop: 6, color: "#78716c" }}>
+                El link vence a los 15 minutos de generarse.
+              </span>
+            </div>
+          ) : null}
           {belowCostLines.length > 0 ? (
             <div
               role="alert"
@@ -5464,7 +5736,7 @@ export default function usePos() {
                 {formatMoney(totals.total)}
               </div>
             </div>
-            {changeDue > 0.009 ? (
+            {!linkMode && changeDue > 0.009 ? (
               <div
                 style={{
                   borderRadius: 14,
@@ -5508,12 +5780,15 @@ export default function usePos() {
       onConfirm: async () => {
         chargeConfirmOpenRef.current = false;
         setDataModal((p) => ({ ...p, isOpen: false }));
-        await executeCharge();
+        await executeCharge({ paymentLink: opts?.paymentLink });
       },
     });
   }, [
     cart,
     payments,
+    hasLinkPayment,
+    linkPaymentIssue,
+    declaredLinkProvider,
     remaining,
     changeDue,
     settlement,
@@ -5534,6 +5809,85 @@ export default function usePos() {
     openCartChangesModal,
   ]);
 
+  const chargeWithLink = useCallback(
+    (provider: PosLinkProvider) => charge({ paymentLink: provider }),
+    [charge],
+  );
+
+  /** Relee la venta del link (para detectar el pago confirmado por webhook). */
+  const refreshPaymentLinkSale = useCallback(async (idPosSale: number) => {
+    try {
+      // Primero se consulta al proveedor (sin webhooks); luego se relee la venta.
+      await requestPostRef.current(
+        {},
+        `/pos/sales/${idPosSale}/payment-link/refresh`,
+        { silent: true },
+      ).catch(() => undefined);
+      const res = await requestGetRef.current(`/pos/sales/${idPosSale}`, {
+        silent: true,
+      });
+      const fresh: PosSale | undefined = res?.data?.data;
+      if (!fresh) return null;
+      setPaymentLinkSale((prev) =>
+        prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+      );
+      setLastSale((prev) =>
+        prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+      );
+      return fresh;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /**
+   * Reintenta generar el link cuando falló al crear la venta (opcionalmente con el otro proveedor).
+   * Va en silencio: el error se muestra dentro del mismo modal, sin abrir otro encima.
+   */
+  const regeneratePaymentLink = useCallback(
+    async (idPosSale: number, provider?: PosPaymentLinkProvider) => {
+      setPaymentLinkBusy(true);
+      setPaymentLinkError(null);
+      try {
+        const res = await requestPost(
+          { force: true, ...(provider ? { provider } : {}) },
+          `/pos/sales/${idPosSale}/payment-link`,
+          { silent: true },
+        );
+        const fresh: PosSale | undefined = res?.data?.data;
+        if (fresh) {
+          setPaymentLinkSale(fresh);
+          setLastSale((prev) =>
+            prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+          );
+          setPaymentLinkError(null);
+        }
+      } catch (error) {
+        const message = (error as { response?: { data?: { message?: string } }; message?: string })
+          ?.response?.data?.message;
+        setPaymentLinkError(message || "No se pudo generar el link de pago.");
+      } finally {
+        setPaymentLinkBusy(false);
+      }
+    },
+    [requestPost],
+  );
+
+  /** Aplica la venta con el link recién regenerado (flujo con revisión previa). */
+  const applyRegeneratedLink = useCallback((fresh: PosSale | undefined) => {
+    if (!fresh) return;
+    setPaymentLinkSale(fresh);
+    setLastSale((prev) =>
+      prev && prev.idPosSale === fresh.idPosSale ? fresh : prev,
+    );
+    setPaymentLinkError(null);
+  }, []);
+
+  const closePaymentLink = useCallback(() => {
+    setPaymentLinkSale(null);
+    setPaymentLinkError(null);
+  }, []);
+
   const loadHistory = useCallback(
     async (
       page = 1,
@@ -5543,6 +5897,7 @@ export default function usePos() {
         from?: string;
         to?: string;
         status?: string;
+        cashier?: string;
       },
     ) => {
       setHistoryLoading(true);
@@ -5552,6 +5907,7 @@ export default function usePos() {
         const fromDay = overrides?.from ?? historyFrom;
         const toDay = overrides?.to ?? historyTo;
         const status = overrides?.status ?? historyStatus;
+        const cashier = overrides?.cashier ?? historyCashier;
 
         const params = new URLSearchParams({
           page: String(page),
@@ -5561,6 +5917,7 @@ export default function usePos() {
         if (folio) params.set("folio", folio);
         if (customer) params.set("customerName", customer);
         if (status) params.set("status", status);
+        if (cashier) params.set("cashierUserId", cashier);
         if (fromDay) {
           const start = new Date(`${fromDay}T00:00:00`);
           if (!Number.isNaN(start.getTime())) {
@@ -5593,6 +5950,7 @@ export default function usePos() {
       historyFrom,
       historyTo,
       historyStatus,
+      historyCashier,
       requestGet,
     ],
   );
@@ -5610,6 +5968,7 @@ export default function usePos() {
     from: historyFrom,
     to: historyTo,
     status: historyStatus,
+    cashier: historyCashier,
   });
   historyFiltersRef.current = {
     folio: historyFolio,
@@ -5617,6 +5976,7 @@ export default function usePos() {
     from: historyFrom,
     to: historyTo,
     status: historyStatus,
+    cashier: historyCashier,
   };
   const historySearchParamsRef = useRef(searchParams);
   historySearchParamsRef.current = searchParams;
@@ -5631,6 +5991,7 @@ export default function usePos() {
         f.from,
         f.to,
         f.status,
+        f.cashier,
         branchId ?? "",
       ].join("|");
     },
@@ -5644,13 +6005,15 @@ export default function usePos() {
     const from = historyFiltersRef.current.from;
     const to = historyFiltersRef.current.to;
     const status = historyFiltersRef.current.status;
+    const cashier = historyFiltersRef.current.cashier;
     const sp = historySearchParamsRef.current;
     if (
       folio === (sp.get("hFolio") || "") &&
       customer === (sp.get("hCustomer") || "") &&
       from === (sp.get("hFrom") || "") &&
       to === (sp.get("hTo") || "") &&
-      status === (sp.get("hStatus") || "")
+      status === (sp.get("hStatus") || "") &&
+      cashier === (sp.get("hCashier") || "")
     ) {
       return;
     }
@@ -5662,6 +6025,7 @@ export default function usePos() {
       hFrom: from || null,
       hTo: to || null,
       hStatus: status || null,
+      hCashier: cashier || null,
     });
   }, [setQueryParams]);
 
@@ -5673,10 +6037,18 @@ export default function usePos() {
       const from = historyFiltersRef.current.from;
       const to = historyFiltersRef.current.to;
       const status = historyFiltersRef.current.status;
+      const cashier = historyFiltersRef.current.cashier;
       const key = historyFilterFetchKey(page);
       if (historyLastFetchKeyRef.current === key) return;
       historyLastFetchKeyRef.current = key;
-      void loadHistoryRef.current(page, { folio, customer, from, to, status });
+      void loadHistoryRef.current(page, {
+        folio,
+        customer,
+        from,
+        to,
+        status,
+        cashier,
+      });
     },
     [historyFilterFetchKey],
   );
@@ -5702,12 +6074,14 @@ export default function usePos() {
       from: "",
       to: "",
       status: "",
+      cashier: "",
     };
     setHistoryFolio("");
     setHistoryCustomer("");
     setHistoryFrom("");
     setHistoryTo("");
     setHistoryStatus("");
+    setHistoryCashier("");
     historySelfSyncRef.current = true;
     historyLastFetchKeyRef.current = historyFilterFetchKey(1);
     setQueryParams({
@@ -5717,6 +6091,7 @@ export default function usePos() {
       hFrom: null,
       hTo: null,
       hStatus: null,
+      hCashier: null,
     });
     void loadHistoryRef.current(1, {
       folio: "",
@@ -5724,6 +6099,7 @@ export default function usePos() {
       from: "",
       to: "",
       status: "",
+      cashier: "",
     });
     window.setTimeout(() => {
       historySuppressLiveRef.current = false;
@@ -5744,6 +6120,7 @@ export default function usePos() {
     searchParams.get("hFrom"),
     searchParams.get("hTo"),
     searchParams.get("hStatus"),
+    searchParams.get("hCashier"),
   ].join("|");
 
   useEffect(() => {
@@ -5758,11 +6135,13 @@ export default function usePos() {
     const from = searchParams.get("hFrom") || "";
     const to = searchParams.get("hTo") || "";
     const status = searchParams.get("hStatus") || "";
+    const cashier = searchParams.get("hCashier") || "";
     setHistoryFolio(folio);
     setHistoryCustomer(customer);
     setHistoryFrom(from);
     setHistoryTo(to);
     setHistoryStatus(status);
+    setHistoryCashier(cashier);
     historyLastFetchKeyRef.current = [
       page,
       folio,
@@ -5770,9 +6149,17 @@ export default function usePos() {
       from,
       to,
       status,
+      cashier,
       branchId ?? "",
     ].join("|");
-    void loadHistoryRef.current(page, { folio, customer, from, to, status });
+    void loadHistoryRef.current(page, {
+      folio,
+      customer,
+      from,
+      to,
+      status,
+      cashier,
+    });
   }, [tab, branchId, historyQueryKey, searchParams]);
 
   // Text: URL pronto (persistencia), fetch con debounce más largo
@@ -5815,9 +6202,29 @@ export default function usePos() {
     historyFrom,
     historyTo,
     historyStatus,
+    historyCashier,
     persistHistoryFiltersUrl,
     fetchHistoryWithLocalFilters,
   ]);
+
+  // Cajeros con cobros (solo admin/support; para el cajero el backend responde 403).
+  useEffect(() => {
+    if (tab !== "historial" && tab !== "garantias") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await requestGetRef.current("/pos/cashiers", {
+          silent: true,
+        });
+        if (!cancelled) setCashierOptions(res?.data?.data || []);
+      } catch {
+        if (!cancelled) setCashierOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   const loadWarranties = useCallback(
     async (
@@ -5829,6 +6236,7 @@ export default function usePos() {
         serial?: string;
         from?: string;
         to?: string;
+        cashier?: string;
       },
     ) => {
       setWarrantiesLoading(true);
@@ -5842,6 +6250,7 @@ export default function usePos() {
           serial.replace(/[^a-zA-Z0-9]/g, "").length >= 3 ? serial : "";
         const fromDay = overrides?.from ?? warrantyFrom;
         const toDay = overrides?.to ?? warrantyTo;
+        const cashier = overrides?.cashier ?? warrantyCashier;
 
         const params = new URLSearchParams({
           page: String(page),
@@ -5854,6 +6263,7 @@ export default function usePos() {
         if (customer) params.set("customerName", customer);
         if (saleId) params.set("saleId", saleId.replace(/^#/, ""));
         if (serialQuery) params.set("serial", serialQuery);
+        if (cashier) params.set("cashierUserId", cashier);
         if (fromDay) {
           const start = new Date(`${fromDay}T00:00:00`);
           if (!Number.isNaN(start.getTime())) {
@@ -5887,6 +6297,7 @@ export default function usePos() {
       warrantySerial,
       warrantyFrom,
       warrantyTo,
+      warrantyCashier,
       requestGet,
     ],
   );
@@ -5905,6 +6316,7 @@ export default function usePos() {
     serial: warrantySerial,
     from: warrantyFrom,
     to: warrantyTo,
+    cashier: warrantyCashier,
   });
   warrantyFiltersRef.current = {
     folio: warrantyFolio,
@@ -5913,6 +6325,7 @@ export default function usePos() {
     serial: warrantySerial,
     from: warrantyFrom,
     to: warrantyTo,
+    cashier: warrantyCashier,
   };
   const warrantySearchParamsRef = useRef(searchParams);
   warrantySearchParamsRef.current = searchParams;
@@ -5929,6 +6342,7 @@ export default function usePos() {
         serialNorm.length >= 3 ? serialNorm : "",
         f.from,
         f.to,
+        f.cashier,
         branchId ?? "",
       ].join("|");
     },
@@ -5943,6 +6357,7 @@ export default function usePos() {
     const serial = warrantyFiltersRef.current.serial.trim();
     const from = warrantyFiltersRef.current.from;
     const to = warrantyFiltersRef.current.to;
+    const cashier = warrantyFiltersRef.current.cashier;
     const sp = warrantySearchParamsRef.current;
     if (
       folio === (sp.get("wFolio") || "") &&
@@ -5950,7 +6365,8 @@ export default function usePos() {
       saleId === (sp.get("wSaleId") || "") &&
       serial === (sp.get("wSerial") || "") &&
       from === (sp.get("wFrom") || "") &&
-      to === (sp.get("wTo") || "")
+      to === (sp.get("wTo") || "") &&
+      cashier === (sp.get("wCashier") || "")
     ) {
       return;
     }
@@ -5963,6 +6379,7 @@ export default function usePos() {
       wSerial: serial || null,
       wFrom: from || null,
       wTo: to || null,
+      wCashier: cashier || null,
     });
   }, [setQueryParams]);
 
@@ -5975,6 +6392,7 @@ export default function usePos() {
       const serial = warrantyFiltersRef.current.serial.trim();
       const from = warrantyFiltersRef.current.from;
       const to = warrantyFiltersRef.current.to;
+      const cashier = warrantyFiltersRef.current.cashier;
       const key = warrantyFilterFetchKey(page);
       if (warrantyLastFetchKeyRef.current === key) return;
       warrantyLastFetchKeyRef.current = key;
@@ -5985,6 +6403,7 @@ export default function usePos() {
         serial,
         from,
         to,
+        cashier,
       });
     },
     [warrantyFilterFetchKey],
@@ -6012,6 +6431,7 @@ export default function usePos() {
       serial: "",
       from: "",
       to: "",
+      cashier: "",
     };
     setWarrantyFolio("");
     setWarrantyCustomer("");
@@ -6019,6 +6439,7 @@ export default function usePos() {
     setWarrantySerial("");
     setWarrantyFrom("");
     setWarrantyTo("");
+    setWarrantyCashier("");
     warrantySelfSyncRef.current = true;
     warrantyLastFetchKeyRef.current = warrantyFilterFetchKey(1);
     setQueryParams({
@@ -6029,6 +6450,7 @@ export default function usePos() {
       wSerial: null,
       wFrom: null,
       wTo: null,
+      wCashier: null,
     });
     void loadWarrantiesRef.current(1, {
       folio: "",
@@ -6037,6 +6459,7 @@ export default function usePos() {
       serial: "",
       from: "",
       to: "",
+      cashier: "",
     });
     window.setTimeout(() => {
       warrantySuppressLiveRef.current = false;
@@ -6058,6 +6481,7 @@ export default function usePos() {
     searchParams.get("wSerial"),
     searchParams.get("wFrom"),
     searchParams.get("wTo"),
+    searchParams.get("wCashier"),
   ].join("|");
 
   useEffect(() => {
@@ -6073,12 +6497,14 @@ export default function usePos() {
     const serial = searchParams.get("wSerial") || "";
     const from = searchParams.get("wFrom") || "";
     const to = searchParams.get("wTo") || "";
+    const cashier = searchParams.get("wCashier") || "";
     setWarrantyFolio(folio);
     setWarrantyCustomer(customer);
     setWarrantySaleId(saleId);
     setWarrantySerial(serial);
     setWarrantyFrom(from);
     setWarrantyTo(to);
+    setWarrantyCashier(cashier);
     warrantyLastFetchKeyRef.current = [
       page,
       folio,
@@ -6087,6 +6513,7 @@ export default function usePos() {
       serial,
       from,
       to,
+      cashier,
       branchId ?? "",
     ].join("|");
     void loadWarrantiesRef.current(page, {
@@ -6096,6 +6523,7 @@ export default function usePos() {
       serial,
       from,
       to,
+      cashier,
     });
   }, [tab, branchId, warrantyQueryKey, searchParams]);
 
@@ -6138,6 +6566,7 @@ export default function usePos() {
     tab,
     warrantyFrom,
     warrantyTo,
+    warrantyCashier,
     persistWarrantyFiltersUrl,
     fetchWarrantiesWithLocalFilters,
   ]);
@@ -7088,6 +7517,17 @@ export default function usePos() {
     settlement,
     charging,
     charge,
+    chargeWithLink,
+    hasLinkPayment,
+    linkPaymentIssue,
+    declaredLinkProvider,
+    paymentLinkSale,
+    paymentLinkError,
+    paymentLinkBusy,
+    refreshPaymentLinkSale,
+    regeneratePaymentLink,
+    applyRegeneratedLink,
+    closePaymentLink,
     lastSale,
     ticketOpen,
     setTicketOpen,
@@ -7116,6 +7556,9 @@ export default function usePos() {
     setHistoryTo,
     historyStatus,
     setHistoryStatus,
+    historyCashier,
+    setHistoryCashier,
+    cashierOptions,
     loadHistory,
     goHistoryPage,
     clearHistoryFilters,
@@ -7136,6 +7579,8 @@ export default function usePos() {
     setWarrantyFrom,
     warrantyTo,
     setWarrantyTo,
+    warrantyCashier,
+    setWarrantyCashier,
     loadWarranties,
     goWarrantiesPage,
     clearWarrantyFilters,
@@ -7181,6 +7626,7 @@ export default function usePos() {
     openCash,
     addCashMovement,
     closeCash,
+    closeCashBlind,
     openCashSessionDetail,
     cashSessionDetail,
     setCashSessionDetail,

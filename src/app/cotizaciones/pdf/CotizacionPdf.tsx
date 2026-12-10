@@ -222,7 +222,7 @@ const CotizacionPdf = ({
 }: CotizacionPdfProps) => {
   const now = new Date();
   const expiry = new Date(now);
-  expiry.setHours(expiry.getHours() + 24);
+  expiry.setDate(expiry.getDate() + 10);
   const hidden = detailLevel === "hidden";
 
   const productsTotal = products.reduce((acc, product) => {

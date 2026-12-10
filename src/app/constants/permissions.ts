@@ -4,7 +4,7 @@ import {
   setAdminMemoryRole,
 } from "../utils/authMemory";
 
-export type AdminRole = "admin" | "support";
+export type AdminRole = "admin" | "support" | "cashier";
 
 export type AdminPermission =
   | "orders.view"
@@ -15,11 +15,16 @@ export type AdminPermission =
   | "techsmart.manage"
   | "reservas.manage"
   | "quotes.manage"
+  | "quotes.archive"
   | "catalog.manage"
   | "users.view"
   | "users.deactivate"
+  | "users.create"
+  | "users.reset_password"
+  | "users.edit"
   | "settings.manage"
   | "pos.manage"
+  | "pos.cash"
   | "pos.cancel"
   | "pos.cancel.override";
 
@@ -33,11 +38,16 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "techsmart.manage",
     "reservas.manage",
     "quotes.manage",
+    "quotes.archive",
     "catalog.manage",
     "users.view",
     "users.deactivate",
+    "users.create",
+    "users.reset_password",
+    "users.edit",
     "settings.manage",
     "pos.manage",
+    "pos.cash",
     "pos.cancel",
     "pos.cancel.override",
   ],
@@ -49,17 +59,18 @@ export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "reservas.manage",
     "users.view",
     "pos.manage",
+    "pos.cash",
     "pos.cancel",
   ],
+  // Cajero: Punto de Venta (sin pestaña Caja) y Cotizaciones; el backend limita su
+  // historial de cobros a los propios.
+  cashier: ["pos.manage", "quotes.manage"],
 };
 
 export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
   ventas: "orders.view",
   proveedores: "catalog.manage",
   clientes: "users.view",
-  ventasInvitados: "orders.view",
-  linkPagos: "orders.view",
-  linkPago: "orders.view",
   reservas: "reservas.manage",
   cotizaciones: "quotes.manage",
   ajustes: "settings.manage",
@@ -69,6 +80,7 @@ export const NAV_PERMISSIONS: Record<string, AdminPermission> = {
 export function normalizeAdminRole(raw: string | null | undefined): AdminRole | null {
   if (raw === "admin") return "admin";
   if (raw === "support") return "support";
+  if (raw === "cashier") return "cashier";
   return null;
 }
 
@@ -114,3 +126,27 @@ export function clearAdminRole() {
     // ignore
   }
 }
+
+/** Página de inicio según rol (el cajero solo opera el POS). */
+export function homePathForRole(role: AdminRole | null): string {
+  return role === "cashier" ? "/punto-de-venta" : "/dashboard";
+}
+
+const CASHIER_PATHS = ["/punto-de-venta", "/cotizaciones"];
+
+/** El cajero solo puede navegar dentro del Punto de Venta y Cotizaciones. */
+export function isPathAllowedForRole(
+  role: AdminRole | null,
+  pathname: string,
+): boolean {
+  if (role !== "cashier") return true;
+  return CASHIER_PATHS.some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`),
+  );
+}
+
+export const ROLE_LABELS: Record<AdminRole, string> = {
+  admin: "Admin",
+  support: "Soporte",
+  cashier: "Cajero",
+};

@@ -35,6 +35,7 @@ const UploadImgProductProvider2 = ({
   dataProductProp: ProductsI;
 }) => {
   const [bulkText, setBulkText] = useState<string>("");
+  const [conoceMas, setConoceMas] = useState<string>("");
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [loadingUploadImgProvider, setLoadingUploadImgProvider] =
@@ -201,6 +202,18 @@ const UploadImgProductProvider2 = ({
         >
           Borrar Características
         </Button>
+
+        <TextField
+          label="Conoce más (opcional)"
+          multiline
+          minRows={4}
+          variant="outlined"
+          fullWidth
+          value={conoceMas}
+          inputProps={{ "data-testid": "alta-conoce-mas" }}
+          onChange={(e) => setConoceMas(e.target.value)}
+          helperText="Información adicional para la sección «Conoce más» del detalle del producto."
+        />
       </Stack>
       {/* <div
         className="admin-form-scroll-grid"
@@ -417,6 +430,10 @@ const UploadImgProductProvider2 = ({
                   : JSON.stringify(parsed),
               );
 
+              if (conoceMas.trim()) {
+                formData.append("conoceMas", conoceMas.trim());
+              }
+
               formData.append("upc", catalogProduct?.upc!.toString());
 
               formData.append("width", catalogProduct?.width);
@@ -460,6 +477,13 @@ const UploadImgProductProvider2 = ({
                         name: data?.data?.name,
                         description: data?.data?.description,
                         caracteristicas: data?.data?.caracteristicas,
+                        ...(providerUsesProfitMargin(catalogProduct.providerId)
+                          ? { profitMargin }
+                          : {}),
+                        conoceMas: data?.data?.conoceMas ?? null,
+                        warrantyMonths: data?.data?.warrantyMonths ?? null,
+                        warrantyMode: data?.data?.warrantyMode ?? null,
+                        licenseType: data?.data?.licenseType ?? null,
                         price: Number(data?.data?.price),
                         stock: Number(data?.data?.stock),
                         sku: data?.data?.sku,

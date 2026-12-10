@@ -253,7 +253,7 @@ const CardComponent = ({ dataProduct }: { dataProduct: ProductsI }) => {
     productImages.length > 0 ? productImages : [PRODUCT_IMAGE_FALLBACK];
   const hasRealImages = productImages.length > 0;
 
-  const actionsCount = (needsAlta ? 1 : 0) + (isInSystem ? 2 : 0);
+  const actionsCount = (needsAlta ? 1 : 0) + (hasCatalogRecord ? 1 : 0) + (isInSystem ? 1 : 0);
 
   return (
     <article className={styles.card}>
@@ -365,7 +365,7 @@ const CardComponent = ({ dataProduct }: { dataProduct: ProductsI }) => {
             </button>
           ) : null}
 
-          {isInSystem ? (
+          {hasCatalogRecord ? (
             <button
               type="button"
               className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}

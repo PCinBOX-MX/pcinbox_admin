@@ -216,6 +216,7 @@ const TICKET_METHOD_SHORT: Record<string, string> = {
   tarjeta_debito_sucursal: "Tarjeta debito",
   transferencia_bancaria: "Transferencia",
   openpay_link: "OpenPay",
+  mercadopago_link: "Mercado Pago",
   otro: "Otro",
 };
 
