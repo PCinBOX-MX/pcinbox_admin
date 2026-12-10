@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   CircularProgress,
@@ -31,15 +31,23 @@ export type NewUserData = {
   name: string;
   lastname: string;
   email: string;
+  username: string;
+  verificationCode: string;
   password: string;
   confirmPassword: string;
 };
+
+export type CodeRequestResult = { email: string; cooldownSeconds: number };
 
 type Props = {
   open: boolean;
   onClose: () => void;
   onSubmit: (data: NewUserData) => Promise<void>;
+  /** Envía el código de verificación al correo del admin que está dando de alta. */
+  onRequestCode: () => Promise<CodeRequestResult>;
 };
+
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -76,6 +84,8 @@ const EMPTY: Omit<NewUserData, "role"> = {
   name: "",
   lastname: "",
   email: "",
+  username: "",
+  verificationCode: "",
   password: "",
   confirmPassword: "",
 };
@@ -87,7 +97,7 @@ function strengthMeta(score: number, total: number) {
   return { label: "Fuerte", color: "#16a34a" };
 }
 
-export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
+export default function CreateUserDialog({ open, onClose, onSubmit, onRequestCode }: Props) {
   const [role, setRole] = useState<NewUserRole>("cashier");
   const [form, setForm] = useState(EMPTY);
   const [showPass, setShowPass] = useState(false);
@@ -95,6 +105,30 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [weakConfirmOpen, setWeakConfirmOpen] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSentTo, setCodeSentTo] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const sendCode = async () => {
+    if (sendingCode || cooldown > 0 || saving) return;
+    setSendingCode(true);
+    setError("");
+    try {
+      const r = await onRequestCode();
+      setCodeSentTo(r.email);
+      setCooldown(r.cooldownSeconds || 60);
+    } catch (err) {
+      setError(resolveApiErrorMessage(err, "No pudimos enviar el código. Intenta de nuevo."));
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [k]: e.target.value }));
@@ -105,17 +139,29 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
   );
   const score = passed.filter((r) => r.ok).length;
   const strength = strengthMeta(score, RULES.length);
-  const emailOk = EMAIL_REGEX.test(form.email.trim());
+  const isCashier = role === "cashier";
+  const emailFilled = form.email.trim().length > 0;
+  // Cajero: correo opcional (entra con su usuario). Cliente: correo obligatorio.
+  const emailOk = emailFilled ? EMAIL_REGEX.test(form.email.trim()) : isCashier;
+  const usernameOk = !isCashier || USERNAME_REGEX.test(form.username.trim());
+  const codeOk = /^\d{6}$/.test(form.verificationCode.trim());
   const matchOk = form.password === form.confirmPassword;
 
   const nameErr = submitted && !form.name.trim() ? "Ingresa el nombre" : "";
   const lastnameErr = submitted && !form.lastname.trim() ? "Ingresa el apellido" : "";
   const emailErr =
-    form.email && !emailOk
+    emailFilled && !EMAIL_REGEX.test(form.email.trim())
       ? "Correo inválido"
-      : submitted && !form.email.trim()
+      : submitted && !isCashier && !emailFilled
         ? "Ingresa el correo"
         : "";
+  const usernameErr =
+    isCashier && form.username && !usernameOk
+      ? "3 a 40 caracteres: minúsculas, números, punto, guion o guion bajo"
+      : submitted && isCashier && !form.username.trim()
+        ? "Ingresa el nombre de usuario"
+        : "";
+  const codeErr = submitted && !codeOk ? "Ingresa el código de 6 dígitos" : "";
   const passErr = submitted && !form.password ? "Ingresa la contraseña" : "";
   // Débil = menos de 4 de los 6 criterios. No bloquea: se pide confirmación.
   const isWeak = score < 4;
@@ -130,6 +176,8 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     !!form.name.trim() &&
     !!form.lastname.trim() &&
     emailOk &&
+    usernameOk &&
+    codeOk &&
     !!form.password &&
     !!form.confirmPassword &&
     matchOk;
@@ -141,6 +189,8 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
     setSubmitted(false);
     setWeakConfirmOpen(false);
     setShowPass(false);
+    setCodeSentTo("");
+    setCooldown(0);
   };
 
   const handleClose = () => {
@@ -175,6 +225,8 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
         name: form.name.trim(),
         lastname: form.lastname.trim(),
         email: form.email.trim(),
+        username: isCashier ? form.username.trim().toLowerCase() : "",
+        verificationCode: form.verificationCode.trim(),
       });
       reset();
     } catch (err) {
@@ -298,10 +350,29 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
                 required
               />
             </div>
+            {isCashier ? (
+              <TextField
+                size="small"
+                label="Nombre de usuario"
+                value={form.username}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s/g, "") }))
+                }
+                error={!!usernameErr}
+                helperText={usernameErr || "Es el usuario con el que el cajero inicia sesión."}
+                disabled={saving}
+                autoComplete="off"
+                slotProps={{
+                  htmlInput: { maxLength: 40, "data-lpignore": "true", "data-1p-ignore": "true" },
+                }}
+                sx={adminFieldSx}
+                required
+              />
+            ) : null}
             <TextField
               size="small"
               type="email"
-              label="Correo electrónico"
+              label={isCashier ? "Correo electrónico (opcional)" : "Correo electrónico"}
               value={form.email}
               onChange={set("email")}
               error={!!emailErr}
@@ -312,8 +383,60 @@ export default function CreateUserDialog({ open, onClose, onSubmit }: Props) {
                 htmlInput: { maxLength: 100, "data-lpignore": "true", "data-1p-ignore": "true" },
               }}
               sx={adminFieldSx}
-              required
+              required={!isCashier}
             />
+          </section>
+
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>Verificación del administrador</h3>
+            <div className={styles.row2}>
+              <TextField
+                size="small"
+                label="Código de verificación"
+                value={form.verificationCode}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    verificationCode: e.target.value.replace(/\D/g, "").slice(0, 6),
+                  }))
+                }
+                error={!!codeErr}
+                helperText={
+                  codeErr ||
+                  (codeSentTo
+                    ? `Enviado a ${codeSentTo}`
+                    : "Se envía al correo del administrador.")
+                }
+                disabled={saving}
+                autoComplete="off"
+                slotProps={{
+                  htmlInput: {
+                    inputMode: "numeric",
+                    maxLength: 6,
+                    "data-lpignore": "true",
+                    "data-1p-ignore": "true",
+                  },
+                }}
+                sx={adminFieldSx}
+                required
+              />
+              <button
+                type="button"
+                className="admin-btn-secondary"
+                onClick={() => void sendCode()}
+                disabled={saving || sendingCode || cooldown > 0}
+                aria-busy={sendingCode}
+              >
+                {sendingCode ? <CircularProgress size={16} color="inherit" /> : null}
+                {sendingCode
+                  ? "Enviando..."
+                  : cooldown > 0
+                    ? `Reenviar en ${cooldown}s`
+                    : codeSentTo
+                      ? "Reenviar código"
+                      : "Enviar código"}
+              </button>
+            </div>
           </section>
 
           <section className={styles.section}>

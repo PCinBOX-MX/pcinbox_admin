@@ -5,6 +5,7 @@ import { useQueryParams } from "../hooks/useQueryParams";
 import TableComponent from "../shared/components/especific/table/TableComponent";
 import GridCustomer, { CustomerRow } from "./gridCustomer";
 import CreateUserDialog, { type NewUserData } from "./CreateUserDialog";
+import UtilsService from "../services/utils";
 import ResetPasswordDialog from "./ResetPasswordDialog";
 import EditCashierDialog from "./EditCashierDialog";
 import DeleteAccountConfirmContent from "./DeleteAccountConfirmContent";
@@ -46,6 +47,7 @@ const Customer = () => {
   useEffect(() => setMounted(true), []);
 
   const { requestGetProveedores, requestPostProveedores } = ProveedoresUtils();
+  const { requestPost } = UtilsService();
   const { setDataModal } = useTheContext();
   const { can } = usePermissions();
   const canDeactivate = can("users.deactivate");
@@ -217,7 +219,9 @@ const Customer = () => {
         },
         {
           title: "Usuario creado",
-          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${data.email.trim()}).`,
+          content: `Se creó el ${label} ${data.name.trim()} ${data.lastname.trim()} (${
+            data.role === "cashier" ? `usuario ${data.username.trim()}` : data.email.trim()
+          }).`,
         },
         "No se pudo crear el usuario",
         "No pudimos crear el usuario. Intenta de nuevo.",
@@ -225,6 +229,15 @@ const Customer = () => {
     },
     [requestPostProveedores, loadCustomers, runWithStatus],
   );
+
+  const requestAdminCode = useCallback(async () => {
+    const resp = await requestPost({}, "/user/admin-code", { silent: true });
+    const d = resp?.data?.data || {};
+    return {
+      email: String(d.email || ""),
+      cooldownSeconds: Number(d.cooldownSeconds) || 60,
+    };
+  }, [requestPost]);
 
   const closeModal = useCallback(() => {
     setDataModal((prev) => {
@@ -296,7 +309,7 @@ const Customer = () => {
           <DeleteAccountConfirmContent
             idUser={idUser}
             name={name}
-            email={row.email}
+            email={String(row.email || "").endsWith("@sin-correo.local") ? row.username || "" : row.email}
             phone={row.phone}
           />
         ),
@@ -574,7 +587,10 @@ const Customer = () => {
                     ...row,
                     name: values.name.trim(),
                     lastname: values.lastname.trim(),
-                    email: values.email.trim().toLowerCase(),
+                    email:
+                      values.email.trim().toLowerCase() ||
+                      `${(values.username.trim() || row.username || "").toLowerCase()}@sin-correo.local`,
+                    username: values.username.trim().toLowerCase() || row.username,
                     phone: values.phone.trim(),
                   }
                 : row,
@@ -609,6 +625,7 @@ const Customer = () => {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onSubmit={createUser}
+        onRequestCode={requestAdminCode}
       />
     </AdminPageShell>
   );

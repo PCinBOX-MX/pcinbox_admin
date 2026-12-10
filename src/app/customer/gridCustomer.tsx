@@ -77,6 +77,7 @@ export type CustomerRow = {
   name?: string;
   lastname?: string;
   email?: string;
+  username?: string | null;
   phone?: string;
   active?: number | boolean;
   createdAT?: string;
@@ -173,7 +174,13 @@ const GridCustomer = ({
                 <span className={styles.contactLine} title={params.value || undefined}>
                   <Mail size={14} className={styles.contactIcon} aria-hidden />
                   <span className={styles.email}>
-                    {params.value || "Sin correo"}
+                    {params.row?.username
+                      ? `@${params.row.username}${
+                          params.value && !String(params.value).endsWith("@sin-correo.local")
+                            ? ` · ${params.value}`
+                            : ""
+                        }`
+                      : params.value || "Sin correo"}
                   </span>
                 </span>
                 <span className={styles.contactLine}>
